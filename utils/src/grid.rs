@@ -1,0 +1,232 @@
+use anyhow::{Result, anyhow};
+use std::fmt;
+
+#[derive(Debug)]
+pub struct GridBuilder<T> {
+    rows: Vec<Vec<T>>,
+    width: Option<usize>,
+}
+
+impl<T: Clone> GridBuilder<T> {
+    pub fn new() -> Self {
+        GridBuilder {
+            rows: Vec::new(),
+            width: None,
+        }
+    }
+
+    pub fn width(&self) -> Option<usize> {
+        self.width
+    }
+
+    pub fn height(&self) -> usize {
+        self.rows.len()
+    }
+
+    /// Adds a row to the grid builder. The row can be any type that implements IntoIterator<Item = T>.
+    /// The first row added determines the width of the grid. All subsequent rows must have the
+    /// If successful returns the row index just added
+    pub fn add_row<I>(&mut self, row: I) -> Result<usize>
+    where
+        I: IntoIterator<Item = T>,
+    {
+        let row_vec: Vec<T> = row.into_iter().collect();
+        if row_vec.is_empty() {
+            return Err(anyhow!("Added rows must not be empty"));
+        }
+        if let Some(width) = self.width {
+            if row_vec.len() != width {
+                return Err(anyhow!("All rows must have the same length. Expected {}, got {}", width, row_vec.len()));
+            }
+        } else {
+            self.width = Some(row_vec.len());
+        }
+        self.rows.push(row_vec);
+        Ok(self.height() - 1)
+    }
+
+    pub fn build(self) -> Result<Grid<T>> {
+        let width = self.width.ok_or_else(|| anyhow!("No non-empty rows have been added to the grid"))?;
+        let height = self.rows.len();
+        let data: Vec<T> = self.rows.into_iter().flatten().collect();
+
+        Ok(Grid {
+            width,
+            height,
+            data,
+        })
+    }
+
+}
+
+#[derive(Debug, Clone)]
+pub struct Grid<T> {
+    width: usize,
+    height: usize,
+    data: Vec<T>,
+}
+
+impl <T> Grid<T> {
+
+    pub fn width(&self) -> usize {
+        self.width
+    }
+
+    pub fn height(&self) -> usize {
+        self.height
+    }
+
+    fn flat_index(&self, row: usize, col: usize) -> usize {
+        row * self.width + col
+    }
+
+    /// Checks that the row and column indices are within the bounds of the grid.
+    /// Returns the linear index corresponding to the (row, col) position if valid.
+    /// Otherwise, returns an error indicating that the indices are out of bounds.
+    fn check_bounds(&self, row: usize, col: usize) -> Result<usize> {
+        if row >= self.height || col >= self.width {
+            Err(anyhow!("Index out of bounds: ({}, {})", row, col))
+        } else {
+            Ok(self.flat_index(row, col))
+        }
+    }
+
+    /// Checks the bounds for isize indices, converting them to usize if valid.
+    /// Convenience method to allow for negative indexing checks.
+    fn check_bounds_i(&self, row: isize, col: isize) -> Result<usize> {
+        if row < 0 || col < 0 {
+            return Err(anyhow!("Index out of bounds: ({}, {})", row, col));
+        }
+        self.check_bounds(row as usize, col as usize)
+    }
+
+    pub fn to_string_with_item_format<F>(&self, item_format: F) -> String
+    where
+        F: Fn(&T) -> String,
+    {
+        let mut out = String::new();
+        for row in 0..self.height {
+            for col in 0..self.width {
+                out.push_str(&item_format(&self.data[self.flat_index(row, col)]));
+                if col < self.width - 1 {
+                    out.push(' ');
+                }
+            }
+            out.push('\n');
+        }
+        out
+    }
+
+}
+
+impl <T: Clone> Grid<T> {
+
+    pub fn get(&self, row: usize, col: usize) -> Result<T> {
+        self.check_bounds(row, col)
+            .map(|index| self.data[index].clone())
+    }
+
+    pub fn get_i(&self, row: isize, col: isize) -> Result<T> {
+        self.check_bounds_i(row, col)
+            .map(|index| self.data[index].clone())
+    }
+
+    pub fn set(&mut self, row: usize, col: usize, value: T) -> Result<()> {
+        self.check_bounds(row, col)
+            .map(|index| self.data[index] = value)
+    }
+
+    pub fn set_i(&mut self, row: isize, col: isize, value: T) -> Result<()> {
+        self.check_bounds_i(row, col)
+            .map(|index| self.data[index] = value)
+    }
+
+}
+
+impl <T: fmt::Display> fmt::Display for Grid<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for row in 0..self.height {
+            for col in 0..self.width {
+                write!(f, "{}", self.data[self.flat_index(row, col)])?;
+                if col < self.width - 1 {
+                    write!(f, " ")?;
+                }
+            }
+            writeln!(f)?;
+        }
+        Ok(())
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_grid_builder_is_empty() {
+        let builder: GridBuilder<String> = GridBuilder::new();
+
+        assert_eq!(builder.width(), None);
+        assert_eq!(builder.height(), 0);
+    }
+
+    #[test]
+    fn build_when_no_rows_added_errors() {
+        let builder: GridBuilder<String> = GridBuilder::new();
+        let result = builder.build().unwrap_err();
+        assert_eq!(result.to_string(), "No non-empty rows have been added to the grid");
+    }
+
+    #[test]
+    fn add_row_empty_row_errors() {
+        let mut builder: GridBuilder<String> = GridBuilder::new();
+        let result = builder.add_row(vec![]).unwrap_err();
+        assert_eq!(result.to_string(), "Added rows must not be empty");
+    }
+
+    #[test]
+    fn add_row_different_length_row_errors() {
+        let mut builder = GridBuilder::new();
+        assert_eq!(builder.add_row(vec![1, 2]).unwrap(), 0);
+        let result = builder.add_row(vec![3]).unwrap_err();
+        assert_eq!(result.to_string(), "All rows must have the same length. Expected 2, got 1");
+    }
+
+    #[test]
+    fn basic_grid_usage() {
+        let mut builder = GridBuilder::new();
+        assert_eq!(builder.add_row(["00", "01"]).unwrap(), 0);
+        assert_eq!(builder.add_row(["10", "11"]).unwrap(), 1);
+        assert_eq!(builder.add_row(["20", "21"]).unwrap(), 2);
+
+        let grid = builder.build().expect("Failed to build grid");
+        assert_eq!(grid.height(), 3);
+        assert_eq!(grid.width(), 2);
+        assert_eq!(grid.get(0, 0).unwrap(), "00");
+        assert_eq!(grid.get(0, 1).unwrap(), "01");
+        assert_eq!(grid.get(1, 0).unwrap(), "10");
+        assert_eq!(grid.get(1, 1).unwrap(), "11");
+        assert_eq!(grid.get_i(2isize, 0isize).unwrap(), "20");
+        assert_eq!(grid.get(2, 1).unwrap(), "21");
+    }
+
+    #[test]
+    fn mutable_grid_usage() {
+        let mut builder = GridBuilder::new();
+        builder.add_row([1, 2]).unwrap();
+        builder.add_row([3, 4]).unwrap();
+        builder.add_row([5, 6]).unwrap();
+
+        let mut grid = builder.build().expect("Failed to build grid");
+        grid.set(0, 1, 11).unwrap();
+        grid.set_i(2isize, 0isize, 15).unwrap();
+        assert_eq!(grid.get(0, 0).unwrap(), 1);
+        assert_eq!(grid.get(0, 1).unwrap(), 11);
+        assert_eq!(grid.get(1, 0).unwrap(), 3);
+        assert_eq!(grid.get(1, 1).unwrap(), 4);
+        assert_eq!(grid.get(2, 0).unwrap(), 15);
+        assert_eq!(grid.get(2, 1).unwrap(), 6);
+    }
+
+}
