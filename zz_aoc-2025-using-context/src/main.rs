@@ -9,7 +9,7 @@ fn parse_rotation(context: &mut Vec<Rotation>, line: String) -> Result<()> {
 
 fn main() {
     let rotations = utils::parse_lines(
-        "../zz_aoc-2025/input.txt",
+        "../zz_aoc-2025/test-input.txt",
         Vec::new(),
         parse_rotation,
         utils::first

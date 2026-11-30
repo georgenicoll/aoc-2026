@@ -8,8 +8,7 @@ fn parse_rotation(_context: &(), line: String) -> Result<Rotation> {
 
 fn main() {
     let rotations = utils::parse_lines(
-        // "../zz_aoc-2025/test-input.txt",
-        "../zz_aoc-2025/input.txt",
+        "../zz_aoc-2025/test-input.txt",
         (),
         |ctx, line| parse_rotation(ctx, line),
         utils::second).unwrap();

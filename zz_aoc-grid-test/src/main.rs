@@ -15,8 +15,8 @@ fn parse_line(context: &mut utils::GridBuilder<i32>, line: String) -> Result<()>
     context.add_row(nums).map(|_| ())
 }
 
-fn collect_grid(context: utils::GridBuilder<i32>, _vec: Vec<()>) -> utils::Grid<i32> {
-    context.build().unwrap()
+fn collect_grid(context: utils::GridBuilder<i32>, _vec: Vec<()>) -> Result<utils::Grid<i32>> {
+    context.build()
 }
 
 fn main() {
