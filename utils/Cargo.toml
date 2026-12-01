@@ -5,4 +5,8 @@ edition = "2024"
 
 [dependencies]
 anyhow = "1.0.105"
-itertools = "0.15.0"
+num-traits = "0.2.19"
+
+[dev-dependencies]
+indoc = "2.0.8"
+maplit = "1.0.2"
