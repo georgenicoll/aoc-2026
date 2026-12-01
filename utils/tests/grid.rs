@@ -44,11 +44,14 @@ fn grid_display() {
     builder.add_row(vec![5, 6].into_iter()).unwrap();
 
     let grid = builder.build().expect("Failed to build grid");
-    assert_eq!(grid.to_string(), indoc::indoc! {"
+    assert_eq!(
+        grid.to_string(),
+        indoc::indoc! {"
         1 2
         3 4
         5 6
-    "});
+    "}
+    );
 }
 
 #[test]
@@ -59,9 +62,12 @@ fn grid_display_with_item_format() {
     builder.add_row(vec![5, 6].into_iter()).unwrap();
 
     let grid = builder.build().expect("Failed to build grid");
-    assert_eq!(grid.to_string_with_item_format(|item| format!("{item:02}")), indoc::indoc! {"
+    assert_eq!(
+        grid.to_string_with_item_format(|item| format!("{item:02}")),
+        indoc::indoc! {"
         01 02
         03 04
         05 06
-    "});
+    "}
+    );
 }

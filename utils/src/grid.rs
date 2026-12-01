@@ -1,7 +1,7 @@
 use anyhow::{Result, anyhow};
 use std::fmt;
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct GridBuilder<T> {
     rows: Vec<Vec<T>>,
     width: Option<usize>,
@@ -36,7 +36,11 @@ impl<T: Clone> GridBuilder<T> {
         }
         if let Some(width) = self.width {
             if row_vec.len() != width {
-                return Err(anyhow!("All rows must have the same length. Expected {}, got {}", width, row_vec.len()));
+                return Err(anyhow!(
+                    "All rows must have the same length. Expected {}, got {}",
+                    width,
+                    row_vec.len()
+                ));
             }
         } else {
             self.width = Some(row_vec.len());
@@ -46,7 +50,9 @@ impl<T: Clone> GridBuilder<T> {
     }
 
     pub fn build(self) -> Result<Grid<T>> {
-        let width = self.width.ok_or_else(|| anyhow!("No non-empty rows have been added to the grid"))?;
+        let width = self
+            .width
+            .ok_or_else(|| anyhow!("No non-empty rows have been added to the grid"))?;
         let height = self.rows.len();
         let data: Vec<T> = self.rows.into_iter().flatten().collect();
 
@@ -56,7 +62,6 @@ impl<T: Clone> GridBuilder<T> {
             data,
         })
     }
-
 }
 
 #[derive(Debug, Clone)]
@@ -66,8 +71,7 @@ pub struct Grid<T> {
     data: Vec<T>,
 }
 
-impl <T> Grid<T> {
-
+impl<T> Grid<T> {
     pub fn width(&self) -> usize {
         self.width
     }
@@ -116,11 +120,9 @@ impl <T> Grid<T> {
         }
         out
     }
-
 }
 
-impl <T: Clone> Grid<T> {
-
+impl<T: Clone> Grid<T> {
     pub fn get(&self, row: usize, col: usize) -> Result<T> {
         self.check_bounds(row, col)
             .map(|index| self.data[index].clone())
@@ -140,10 +142,9 @@ impl <T: Clone> Grid<T> {
         self.check_bounds_i(row, col)
             .map(|index| self.data[index] = value)
     }
-
 }
 
-impl <T: fmt::Display> fmt::Display for Grid<T> {
+impl<T: fmt::Display> fmt::Display for Grid<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for row in 0..self.height {
             for col in 0..self.width {
@@ -157,7 +158,6 @@ impl <T: fmt::Display> fmt::Display for Grid<T> {
         Ok(())
     }
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -175,7 +175,10 @@ mod tests {
     fn build_when_no_rows_added_errors() {
         let builder: GridBuilder<String> = GridBuilder::new();
         let result = builder.build().unwrap_err();
-        assert_eq!(result.to_string(), "No non-empty rows have been added to the grid");
+        assert_eq!(
+            result.to_string(),
+            "No non-empty rows have been added to the grid"
+        );
     }
 
     #[test]
@@ -190,7 +193,10 @@ mod tests {
         let mut builder = GridBuilder::new();
         assert_eq!(builder.add_row(vec![1, 2]).unwrap(), 0);
         let result = builder.add_row(vec![3]).unwrap_err();
-        assert_eq!(result.to_string(), "All rows must have the same length. Expected 2, got 1");
+        assert_eq!(
+            result.to_string(),
+            "All rows must have the same length. Expected 2, got 1"
+        );
     }
 
     #[test]
@@ -228,5 +234,4 @@ mod tests {
         assert_eq!(grid.get(2, 0).unwrap(), 15);
         assert_eq!(grid.get(2, 1).unwrap(), 6);
     }
-
 }
