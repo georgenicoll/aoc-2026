@@ -36,7 +36,7 @@ impl<ID: Display, T: Display, W: Display> Display for Node<ID, T, W> {
     }
 }
 
-#[derive(Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
+#[derive(Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 struct Edge<ID> {
     start: ID,
     end: ID,
@@ -153,9 +153,7 @@ impl<ID: Eq + Hash + Clone + Ord + Display, T: Clone, W: Num + Copy> Graph<ID, T
         visited.insert(start.clone());
         queue.push_back(Visit::new(start, None, W::zero()));
 
-        while !queue.is_empty() {
-            let visiting = queue.pop_front().unwrap();
-
+        while let Some(visiting) = queue.pop_front() {
             let node = self.get_node(&visiting.id).unwrap();
 
             ctx = visit(ctx, &visiting, &node.data);
