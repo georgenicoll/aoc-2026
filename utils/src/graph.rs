@@ -70,12 +70,12 @@ impl <W> EdgeDetail<W> {
 pub struct Visit<ID, W> {
     pub id: ID,
     pub from: Option<ID>,
-    pub weight: W,
+    pub distance: W,
 }
 
 impl<ID, W> Visit<ID, W> {
-    fn new(id: ID, from: Option<ID>, weight: W) -> Visit<ID, W> {
-        Visit { id, from, weight }
+    fn new(id: ID, from: Option<ID>, distance: W) -> Visit<ID, W> {
+        Visit { id, from, distance }
     }
 }
 
@@ -217,8 +217,14 @@ impl<ID: Eq + Hash + Clone + Ord + Display, T: Clone, W: Num + Bounded + Copy + 
 
     ///Dijkstra
     /// Return a map of all of the distances from the start node (won't contain a node if it didn't get visited)
-    pub fn dijkstra(&self, start: ID) -> HashMap<ID, W> {
-        let mut distances: HashMap<ID, W> = HashMap::new();
+    pub fn dijkstra<CTX>(
+        &self,
+        context: CTX,
+        start: ID,
+        visit: fn(CTX, &Visit<ID, W>, &T) -> CTX,
+    ) -> CTX {
+        let mut ctx = context;
+        let mut visited_from: HashMap<ID, ID> = HashMap::new();
 
         //All nodes get MAX for start
         let mut unvisited: PriorityQueue<ID, Reverse<W>> = self.nodes.keys().fold(
@@ -237,23 +243,28 @@ impl<ID: Eq + Hash + Clone + Ord + Display, T: Clone, W: Num + Bounded + Copy + 
                 //unreachable - we can stop, we've added all of the nodes we can reach
                 break
             }
-            //record the distance to this one
-            distances.insert(current.clone(), distance);
-            //update the distances to all of the nodes this one can reach
             if let Some(node) = self.nodes.get(&current) {
+                //visit the node - we pass the distance from the start in the visit
+                ctx = visit(
+                    ctx,
+                    &Visit::new(current.clone(), visited_from.get(&current).cloned(), distance),
+                    &node.data,
+                );
+
                 for (neighbour, distance_to_neighbour) in &node.destinations {
                     //If we haven't yet visited this one and it's distance to get here is less than what we already have then update to this distance
                     if let Some(Reverse(recorded_distance)) = unvisited.get_priority(neighbour) {
                         let distance_through_current = distance + *distance_to_neighbour;
                         if distance_through_current < *recorded_distance {
                             unvisited.change_priority(neighbour, Reverse(distance_through_current));
+                            visited_from.insert(neighbour.clone(), current.clone());
                         }
                     }
                 }
             }
         }
 
-        distances
+        ctx
     }
 
 }
@@ -372,18 +383,18 @@ mod tests {
     }
 
     #[derive(Debug, PartialEq)]
-    struct Visitation(usize, Option<usize>, i64, i8);
+    struct Visitation<T, W>(usize, Option<usize>, T, W);
 
-    struct Context {
-        visited: Vec<Visitation>,
+    struct Context<T, W> {
+        visited: Vec<Visitation<T, W>>,
     }
 
-    fn visit(mut ctx: Context, visiting: &Visit<usize, i8>, data: &i64) -> Context {
+    fn visit<T: Copy, W: Copy>(mut ctx: Context<T, W>, visiting: &Visit<usize, W>, data: &T) -> Context<T, W> {
         ctx.visited.push(Visitation(
             visiting.id,
             visiting.from,
             *data,
-            visiting.weight,
+            visiting.distance,
         ));
         ctx
     }
@@ -443,8 +454,8 @@ mod tests {
         graph.add_node(2, 2);
         graph.add_node(3, 3);
         graph.add_node(4, 4);
-        graph.add_node(5, 4);
-        graph.add_node(6, 5);
+        graph.add_node(5, 5);
+        graph.add_node(6, 6);
         graph.add_node(7, 7);
 
         graph.add_edge(1, 2).unwrap();
@@ -464,15 +475,25 @@ mod tests {
     fn run_dijkstra() {
         let graph = dijkstra_graph();
 
-        let distances = graph.dijkstra(1);
+        let context = graph.dijkstra(
+            Context {
+                visited: Vec::new(),
+            },
+            1,
+            visit,
+        );
 
-        assert_eq!(distances.get(&1).copied(), Some(0));
-        assert_eq!(distances.get(&2).copied(), Some(1));
-        assert_eq!(distances.get(&3).copied(), Some(9));
-        assert_eq!(distances.get(&4).copied(), Some(16));
-        assert_eq!(distances.get(&5).copied(), Some(20));
-        assert_eq!(distances.get(&6).copied(), Some(11));
-        assert_eq!(distances.get(&7), None);
+        assert_eq!(
+            context.visited,
+            vec![
+                Visitation(1, None, 1, 0),
+                Visitation(2, Some(1), 2, 1),
+                Visitation(3, Some(1), 3, 9),
+                Visitation(6, Some(3), 6, 11),
+                Visitation(4, Some(2), 4, 16),
+                Visitation(5, Some(6), 5, 20),
+            ],
+        )
     }
 
 }

@@ -85,7 +85,7 @@ fn get_node_and_edge_weight() {
     assert_eq!(graph.edge_weight(&9, &2), None);
 }
 
-fn visit(mut ctx: Vec<usize>, visiting: &Visit<usize, i8>, _data: &i64) -> Vec<usize> {
+fn visit<T, W>(mut ctx: Vec<usize>, visiting: &Visit<usize, W>, _data: &T) -> Vec<usize> {
     ctx.push(visiting.id);
     ctx
 }
@@ -112,16 +112,20 @@ fn run_bfs() {
     assert_eq!(context, vec![1, 2]);
 }
 
+
+
 #[test]
 fn run_dijkstra() {
     let graph = basic_graph();
 
-    let distances = graph.dijkstra(4);
+    let context: Vec<(usize, i32)> = graph.dijkstra(
+        Vec::new(),
+        1,
+        |mut ctx, visit, _data| {
+            ctx.push((visit.id, visit.distance));
+            ctx
+        }
+)   ;
 
-    assert_eq!(distances.get(&1).copied(), Some(24));
-    assert_eq!(distances.get(&2).copied(), Some(23));
-    assert_eq!(distances.get(&3).copied(), Some(1));
-    assert_eq!(distances.get(&4).copied(), Some(0));
-    assert_eq!(distances.get(&5).copied(), Some(1));
-    assert_eq!(distances.get(&6).copied(), Some(2));
+    assert_eq!(context, vec![(1, 0), (2, 1), (3, 23), (4, 24), (5, 25), (6, 26)]);
 }
