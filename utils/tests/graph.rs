@@ -14,8 +14,7 @@ fn empty_graph() {
     )
 }
 
-#[test]
-fn populated_graph() {
+fn basic_graph() -> Graph<usize, String, i32> {
     let mut graph: Graph<usize, String, i32> = Graph::new();
 
     graph.add_node(1, "Id1".to_string());
@@ -31,16 +30,22 @@ fn populated_graph() {
     graph.add_edge(4, 5).unwrap();
     graph.add_edge(5, 6).unwrap();
 
+    graph
+}
+
+#[test]
+fn populated_graph() {
+    let graph_string = basic_graph().to_string();
     assert_eq!(
-        graph.to_string(),
+        graph_string,
         indoc::indoc! {"
         === Nodes (6) ===
         1: Id1 -> 2[1]
-        2: Id2 -> 3[22]
-        3: Id3 -> 4[1]
-        4: Id4 -> 5[1]
-        5: Id5 -> 6[1]
-        6: Id6 ->
+        2: Id2 -> 1[1] 3[22]
+        3: Id3 -> 2[22] 4[1]
+        4: Id4 -> 3[1] 5[1]
+        5: Id5 -> 4[1] 6[1]
+        6: Id6 -> 5[1]
         === Edges (5) ===
         (1, 2)[1]
         (2, 3)[22]
@@ -70,6 +75,7 @@ fn get_node_and_edge_weight() {
     assert_eq!(
         node.destinations,
         btreemap! {
+            1 => 1,
             3 => 22,
         }
     );
@@ -104,4 +110,18 @@ fn run_bfs() {
 
     let context: Vec<usize> = graph.bfs(Vec::new(), 1, visit);
     assert_eq!(context, vec![1, 2]);
+}
+
+#[test]
+fn run_dijkstra() {
+    let graph = basic_graph();
+
+    let distances = graph.dijkstra(4);
+
+    assert_eq!(distances.get(&1).copied(), Some(24));
+    assert_eq!(distances.get(&2).copied(), Some(23));
+    assert_eq!(distances.get(&3).copied(), Some(1));
+    assert_eq!(distances.get(&4).copied(), Some(0));
+    assert_eq!(distances.get(&5).copied(), Some(1));
+    assert_eq!(distances.get(&6).copied(), Some(2));
 }

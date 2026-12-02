@@ -1,9 +1,11 @@
-use anyhow::{Result, anyhow};
-use num_traits::Num;
+use anyhow::{Result, anyhow, bail};
+use num_traits::{Bounded, Num};
+use priority_queue::PriorityQueue;
+use std::cmp::{Ordering, Reverse};
 use std::collections::VecDeque;
 use std::fmt::Display;
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     hash::Hash,
 };
 
@@ -54,6 +56,17 @@ impl<ID: Display> Display for Edge<ID> {
     }
 }
 
+struct EdgeDetail<W> {
+    weight: W,
+    bi_directional: bool,
+}
+
+impl <W> EdgeDetail<W> {
+    fn new(weight: W, bi_directional: bool) -> EdgeDetail<W> {
+        EdgeDetail { weight, bi_directional }
+    }
+}
+
 pub struct Visit<ID, W> {
     pub id: ID,
     pub from: Option<ID>,
@@ -69,10 +82,10 @@ impl<ID, W> Visit<ID, W> {
 #[derive(Default)]
 pub struct Graph<ID, T, W> {
     nodes: MapType<ID, Node<ID, T, W>>,
-    edges: MapType<Edge<ID>, W>,
+    edges: MapType<Edge<ID>, EdgeDetail<W>>,
 }
 
-impl<ID: Eq + Hash + Clone + Ord + Display, T: Clone, W: Num + Copy> Graph<ID, T, W> {
+impl<ID: Eq + Hash + Clone + Ord + Display, T: Clone, W: Num + Bounded + Copy + Ord> Graph<ID, T, W> {
     pub fn new() -> Self {
         Self {
             nodes: MapType::new(),
@@ -85,19 +98,48 @@ impl<ID: Eq + Hash + Clone + Ord + Display, T: Clone, W: Num + Copy> Graph<ID, T
         self.nodes.insert(id.clone(), node);
     }
 
-    pub fn add_edge_with_weight(&mut self, start: ID, end: ID, weight: W) -> Result<()> {
+    fn add_edge_to_node(&mut self, start: ID, end: ID, weight: W) -> Result<()> {
         let node = self
             .nodes
             .get_mut(&start)
             .ok_or_else(|| anyhow!("No node found with id {start}"))?;
         node.destinations.insert(end.clone(), weight);
-        self.edges
-            .insert(Edge::new(start.clone(), end.clone()), weight);
         Ok(())
     }
 
+    ///Adds a bi-directional edge with a weight
+    pub fn add_edge_with_weight(&mut self, start: ID, end: ID, weight: W) -> Result<()> {
+        let (from, to) = match start.cmp(&end) {
+            Ordering::Less => (start, end),
+            Ordering::Greater => (end, start),
+            Ordering::Equal => bail!("Unexpected edge from node to itself"),
+        };
+
+        self.add_edge_to_node(from.clone(), to.clone(), weight)?;
+        self.add_edge_to_node(to.clone(), from.clone(), weight)?;
+        self.edges
+            .insert(Edge::new(from.clone(), to.clone()), EdgeDetail::new(weight, true));
+
+        Ok(())
+    }
+
+    ///Adds a directed edge with weight
+    pub fn add_directed_edge_with_weight(&mut self, start: ID, end: ID, weight: W) -> Result<()> {
+        self.add_edge_to_node(start.clone(), end.clone(), weight)?;
+        self.edges
+            .insert(Edge::new(start.clone(), end.clone()), EdgeDetail::new(weight, true));
+
+        Ok(())
+    }
+
+    ///Adds a bi-directional edge with weight 1
     pub fn add_edge(&mut self, start: ID, end: ID) -> Result<()> {
         self.add_edge_with_weight(start, end, W::one())
+    }
+
+    ///Adds a directed edge with weight 1
+    pub fn add_directed_edge(&mut self, start: ID, end: ID) -> Result<()> {
+        self.add_directed_edge_with_weight(start, end, W::one())
     }
 
     pub fn get_node(&self, id: &ID) -> Option<&Node<ID, T, W>> {
@@ -105,8 +147,9 @@ impl<ID: Eq + Hash + Clone + Ord + Display, T: Clone, W: Num + Copy> Graph<ID, T
     }
 
     pub fn edge_weight(&self, start: &ID, end: &ID) -> Option<W> {
-        let edge = Edge::new(start.clone(), end.clone());
-        self.edges.get(&edge).copied()
+        self.get_node(start)
+            .and_then(|node| node.destinations.get(end))
+            .copied()
     }
 
     pub fn dfs<CTX>(
@@ -171,6 +214,48 @@ impl<ID: Eq + Hash + Clone + Ord + Display, T: Clone, W: Num + Copy> Graph<ID, T
 
         ctx
     }
+
+    ///Dijkstra
+    /// Return a map of all of the distances from the start node (won't contain a node if it didn't get visited)
+    pub fn dijkstra(&self, start: ID) -> HashMap<ID, W> {
+        let mut distances: HashMap<ID, W> = HashMap::new();
+
+        //All nodes get MAX for start
+        let mut unvisited: PriorityQueue<ID, Reverse<W>> = self.nodes.keys().fold(
+            PriorityQueue::new(),
+            |mut acc, id| {
+                acc.push(id.clone(), Reverse(W::max_value()));
+                acc
+            }
+        );
+        //Except start which gets 0
+        unvisited.change_priority(&start, Reverse(W::zero()));
+
+        //Visit all of the nodes picking the one with the lowest distance each time
+        while let Some((current, Reverse(distance))) = unvisited.pop() {
+            if distance == W::max_value() {
+                //unreachable - we can stop, we've added all of the nodes we can reach
+                break
+            }
+            //record the distance to this one
+            distances.insert(current.clone(), distance);
+            //update the distances to all of the nodes this one can reach
+            if let Some(node) = self.nodes.get(&current) {
+                for (neighbour, distance_to_neighbour) in &node.destinations {
+                    //If we haven't yet visited this one and it's distance to get here is less than what we already have then update to this distance
+                    if let Some(Reverse(recorded_distance)) = unvisited.get_priority(neighbour) {
+                        let distance_through_current = distance + *distance_to_neighbour;
+                        if distance_through_current < *recorded_distance {
+                            unvisited.change_priority(neighbour, Reverse(distance_through_current));
+                        }
+                    }
+                }
+            }
+        }
+
+        distances
+    }
+
 }
 
 impl<ID: Display, T: Display, W: Display> Display for Graph<ID, T, W> {
@@ -180,8 +265,9 @@ impl<ID: Display, T: Display, W: Display> Display for Graph<ID, T, W> {
             writeln!(f, "{}", node)?;
         }
         writeln!(f, "=== Edges ({}) ===", self.edges.len())?;
-        for (edge, weight) in &self.edges {
-            writeln!(f, "{}[{}]", edge, weight)?;
+        for (edge, details) in &self.edges {
+            let directed = if details.bi_directional { "" } else { " directed" };
+            writeln!(f, "{}[{}{}]", edge, details.weight, directed)?;
         }
         Ok(())
     }
@@ -219,13 +305,12 @@ mod tests {
             s,
             indoc::indoc! {"
             === Nodes (3) ===
-            A: Data1 -> B[1] C[3]
+            A: Data1 -> B[5] C[3]
             B: Data2 -> A[5] C[1]
-            C: Data3 ->
-            === Edges (4) ===
-            (A, B)[1]
+            C: Data3 -> A[3] B[1]
+            === Edges (3) ===
+            (A, B)[5]
             (A, C)[3]
-            (B, A)[5]
             (B, C)[1]
         "}
         );
@@ -254,7 +339,11 @@ mod tests {
 
         assert_eq!(
             graph.edge_weight(&"A".to_string(), &"B".to_string()),
-            Some(1)
+            Some(5)
+        );
+        assert_eq!(
+            graph.edge_weight(&"B".to_string(), &"A".to_string()),
+            Some(5)
         );
         assert_eq!(
             graph.edge_weight(&"A".to_string(), &"C".to_string()),
@@ -346,4 +435,44 @@ mod tests {
             ]
         );
     }
+
+    fn dijkstra_graph() -> Graph<usize, usize, usize> {
+        let mut graph: Graph<usize, usize, usize> = Graph::new();
+
+        graph.add_node(1, 1);
+        graph.add_node(2, 2);
+        graph.add_node(3, 3);
+        graph.add_node(4, 4);
+        graph.add_node(5, 4);
+        graph.add_node(6, 5);
+        graph.add_node(7, 7);
+
+        graph.add_edge(1, 2).unwrap();
+        graph.add_edge_with_weight(1, 3, 9).unwrap();
+        graph.add_edge_with_weight(1, 6, 14).unwrap();
+        graph.add_edge_with_weight(2, 3, 10).unwrap();
+        graph.add_edge_with_weight(2, 4, 15).unwrap();
+        graph.add_edge_with_weight(3, 4, 11).unwrap();
+        graph.add_edge_with_weight(3, 6, 2).unwrap();
+        graph.add_edge_with_weight(4, 5, 6).unwrap();
+        graph.add_edge_with_weight(5, 6, 9).unwrap();
+
+        graph
+    }
+
+    #[test]
+    fn run_dijkstra() {
+        let graph = dijkstra_graph();
+
+        let distances = graph.dijkstra(1);
+
+        assert_eq!(distances.get(&1).copied(), Some(0));
+        assert_eq!(distances.get(&2).copied(), Some(1));
+        assert_eq!(distances.get(&3).copied(), Some(9));
+        assert_eq!(distances.get(&4).copied(), Some(16));
+        assert_eq!(distances.get(&5).copied(), Some(20));
+        assert_eq!(distances.get(&6).copied(), Some(11));
+        assert_eq!(distances.get(&7), None);
+    }
+
 }
