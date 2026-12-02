@@ -48,8 +48,9 @@ fn ordering(waypoint: &char) -> usize {
 }
 
 fn part2(program: &[char]) -> usize {
-    //We start at r so the max program ordering will always be rvbgyo consume all of each each multi-step
-    //We need a map of the waypoints required to number of times we n need to visit each waypoint
+    //We start at r so the max program ordering will always be rvbgyo consuming all of each multi-step...
+    //We need a map of the 'waypoints required' to 'number of times we need to visit each waypoint'
+    //with this ordering...
     let ordered_steps_needed = program
         .iter()
         .counts()
