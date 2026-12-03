@@ -88,6 +88,10 @@ impl<T> Grid<T> {
         !(row >= self.height || col >= self.width)
     }
 
+    pub fn in_bounds_tup(&self, row_col: (usize, usize)) -> bool {
+        self.in_bounds(row_col.0, row_col.1)
+    }
+
     pub fn in_bounds_i(&self, row: isize, col: isize) -> bool {
         !(row < 0 || col < 0) && self.in_bounds(row as usize, col as usize)
     }
@@ -147,9 +151,23 @@ impl<T: Clone> Grid<T> {
             .map(|index| self.data[index] = value)
     }
 
+    pub fn set_tup(&mut self, row_col: (usize, usize), value: T) -> Result<()> {
+        self.set(row_col.0, row_col.1, value)
+    }
+
     pub fn set_i(&mut self, row: isize, col: isize, value: T) -> Result<()> {
         self.check_bounds_i(row, col)
             .map(|index| self.data[index] = value)
+    }
+
+    pub fn empty_copy(&self, empty_value: &T) -> Self {
+        let mut new_data = Vec::new();
+        new_data.resize(self.data.len(), empty_value.clone());
+        Grid {
+            data: new_data,
+            height: self.height,
+            width: self.width,
+        }
     }
 }
 

@@ -26,6 +26,7 @@ rustc-ice-*.txt
 Cargo.lock
 
 # Avoid checking in real inputs
-input.txt
-input1.txt
-input2.txt
+input*.txt
+
+# Avoid checking in debug outputs
+output*.txt
