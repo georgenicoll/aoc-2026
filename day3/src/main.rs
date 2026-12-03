@@ -18,6 +18,10 @@ fn is_tree_at(grid: &Grid<char>, row: usize, col: usize) -> bool {
     is_tree(&possible_tree)
 }
 
+fn is_tree_at_tup(grid: &Grid<char>, row_col: (usize, usize)) -> bool {
+    is_tree_at(grid, row_col.0, row_col.1)
+}
+
 ///Function taking (grid, steps, row, col) and returning the number of squares found for the given top left
 type SquareCounter = fn(&Grid<char>, usize, usize, usize) -> usize;
 
@@ -58,17 +62,36 @@ fn part2(grid: &Grid<char>) -> usize {
         let mut squares = 0;
         //Also account for rotations, we try all rotations that would include this top left (if it's a tree)
 
-        //top left
-        if is_tree_at(grid, row, col) {
+        let top_left = (row, col);
+        if is_tree_at_tup(grid, top_left) {
             let max_rotations = (grid.height() - row).max(grid.width() - col);
             for rotation in 0..max_rotations {
-                //top right
-                if is_tree_at(grid, row + rotation, col + steps) &&
-                    //bottom left
-                    (col >= rotation) && is_tree_at(grid, row + steps, col - rotation) &&
-                    //bottom right
-                    (col + steps >= rotation) && is_tree_at(grid, row + steps + rotation, col + steps - rotation)
-                {
+                if !(col >= rotation && col + steps >= rotation) {
+                    continue;
+                }
+
+                let top_right = (row + rotation, col + steps);
+                let bottom_left = (row + steps, col - rotation);
+                let bottom_right = (row + steps + rotation, col + steps - rotation);
+
+                let found = is_tree_at_tup(grid, top_right) &&
+                    is_tree_at_tup(grid, bottom_left) &&
+                    is_tree_at_tup(grid, bottom_right);
+
+                if found || (
+                    grid.in_bounds_tup(top_right) &&
+                    grid.in_bounds_tup(bottom_left) &&
+                    grid.in_bounds_tup(bottom_right)
+                ){
+                    let mut square_grid = grid.empty_copy(&'.');
+                    square_grid.set_tup(top_left,'#').unwrap();
+                    square_grid.set_tup(top_right, '#').unwrap();
+                    square_grid.set_tup(bottom_left, '#').unwrap();
+                    square_grid.set_tup(bottom_right, '#').unwrap();
+                    println!("---\nfound={}, ({},{}) steps={}, rotation={}\n{}\n", found, row, col, steps, rotation, square_grid);
+                }
+
+                if found {
                     squares += 1
                 };
             }
@@ -84,10 +107,10 @@ fn main() {
         // "test-input-2.txt",
         // "test-input-5.txt",
         // "test-input-6-rot.txt",
-        // "test-input-5-rot.txt",
+        "test-input-5-rot.txt",
         // "test-input-30.txt",
         // "test-input-196-rot.txt",
-        "input.txt",
+        // "input.txt",
         GridBuilder::new(),
         parse_line,
         utils::first,
@@ -97,5 +120,6 @@ fn main() {
     .expect("Failed to build the grid");
 
     println!("Part 1: {}", part1(&grid));
+    println!("{}\n---", grid);
     println!("Part 2: {}", part2(&grid));
 }
