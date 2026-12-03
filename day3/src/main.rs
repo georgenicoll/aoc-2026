@@ -18,6 +18,10 @@ fn is_tree_at(grid: &Grid<char>, row: usize, col: usize) -> bool {
     is_tree(&possible_tree)
 }
 
+fn is_tree_at_t(grid: &Grid<char>, (row, col): (usize, usize)) -> bool {
+    is_tree_at(grid, row, col)
+}
+
 ///Function taking (grid, steps, row, col) and returning the number of squares found for the given top left
 type SquareCounter = fn(&Grid<char>, usize, usize, usize) -> usize;
 
@@ -56,23 +60,22 @@ fn part1(grid: &Grid<char>) -> usize {
 fn part2(grid: &Grid<char>) -> usize {
     calculate(grid, |grid, steps, row, col| {
         let mut squares = 0;
-        //Also account for rotations, we try all rotations that would include this top left (if it's a tree)
+        //Also account for rotations, we try all rotations around the square defined by the top left and the steps
+        for rotation in 0..steps {
+            let top_left = (row, col + rotation);
+            let top_right = (row + rotation, col + steps);
+            let bottom_left = (row + steps - rotation, col);
+            let bottom_right = (row + steps, col + steps - rotation);
 
-        //top left
-        if is_tree_at(grid, row, col) {
-            let max_rotations = (grid.height() - row).max(grid.width() - col);
-            for rotation in 0..max_rotations {
-                //top right
-                if is_tree_at(grid, row + rotation, col + steps) &&
-                    //bottom left
-                    (col >= rotation) && is_tree_at(grid, row + steps, col - rotation) &&
-                    //bottom right
-                    (col + steps >= rotation) && is_tree_at(grid, row + steps + rotation, col + steps - rotation)
-                {
-                    squares += 1
-                };
-            }
+            if is_tree_at_t(grid, top_left)
+                && is_tree_at_t(grid, top_right)
+                && is_tree_at_t(grid, bottom_left)
+                && is_tree_at_t(grid, bottom_right)
+            {
+                squares += 1
+            };
         }
+
         squares
     })
 }
@@ -84,7 +87,7 @@ fn main() {
         // "test-input-2.txt",
         // "test-input-5.txt",
         // "test-input-6-rot.txt",
-        // "test-input-5-rot.txt",
+        //"test-input-5-rot.txt",
         // "test-input-30.txt",
         // "test-input-196-rot.txt",
         "input.txt",
