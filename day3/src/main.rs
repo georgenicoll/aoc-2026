@@ -18,59 +18,64 @@ fn is_tree_at(grid: &Grid<char>, row: usize, col: usize) -> bool {
     is_tree(&possible_tree)
 }
 
-fn part1(grid: &Grid<char>) -> usize {
-    let mut squares:usize = 0;
+///Function taking (grid, steps, row, col) and returning the number of squares found for the given top left
+type SquareCounter = fn(&Grid<char>, usize, usize, usize) -> usize;
+
+fn calculate(grid: &Grid<char>, square_counter: SquareCounter) -> usize {
+    let mut squares: usize = 0;
     //search for each size of square in the grid - steps is the number we add to the index for a square
     for steps in 1..grid.width().max(grid.height()) {
         //starting at the topleft, search for the square
         for row in 0..(grid.height() - steps) {
             for col in 0..(grid.width() - steps) {
-                //top left
-                if !is_tree_at(grid, row, col) { continue };
-                //top right
-                if !is_tree_at(grid, row, col + steps) { continue };
-                //bottom left
-                if !is_tree_at(grid, row + steps, col) { continue };
-                //bottom right
-                if !is_tree_at(grid, row + steps, col + steps) { continue };
-
-                squares += 1;
+                squares += square_counter(grid, steps, row, col)
             }
         }
     }
     squares
+}
+
+fn part1(grid: &Grid<char>) -> usize {
+    calculate(grid, |grid, steps, row, col| {
+        //top left
+        if is_tree_at(grid, row, col) &&
+            //top right
+            is_tree_at(grid, row, col + steps) &&
+            //bottom left
+            is_tree_at(grid, row + steps, col) &&
+            //bottom right
+            is_tree_at(grid, row + steps, col + steps)
+        {
+            1
+        } else {
+            0
+        }
+    })
 }
 
 fn part2(grid: &Grid<char>) -> usize {
-    let mut squares:usize = 0;
-    //search for each size of square in the grid - steps is the number we add to the index for a square
-    for steps in 1..grid.width().max(grid.height()) {
-        // println!("{}", steps);
-        //starting at the topleft, search for the square
-        for row in 0..(grid.height() - steps) {
-            for col in 0..(grid.width() - steps) {
-                //Also account for rotations, we try all rotations that would include this top left (if it's a tree)
-                if is_tree_at(grid, row, col) {
-                    let max_rotations = (grid.height() - row).max(grid.width() - col);
-                    for rotation in 0..max_rotations {
-                        //top right
-                        if !is_tree_at(grid, row + rotation, col + steps) { continue };
-                        //bottom left
-                        if !(col >= rotation) ||
-                            !is_tree_at(grid, row + steps, col - rotation) { continue };
-                        //bottom right
-                        if !(col + steps >= rotation) ||
-                            !is_tree_at(grid, row + steps + rotation, col + steps - rotation) { continue };
+    calculate(grid, |grid, steps, row, col| {
+        let mut squares = 0;
+        //Also account for rotations, we try all rotations that would include this top left (if it's a tree)
 
-                        squares += 1;
-                    }
-                }
+        //top left
+        if is_tree_at(grid, row, col) {
+            let max_rotations = (grid.height() - row).max(grid.width() - col);
+            for rotation in 0..max_rotations {
+                //top right
+                if is_tree_at(grid, row + rotation, col + steps) &&
+                    //bottom left
+                    (col >= rotation) && is_tree_at(grid, row + steps, col - rotation) &&
+                    //bottom right
+                    (col + steps >= rotation) && is_tree_at(grid, row + steps + rotation, col + steps - rotation)
+                {
+                    squares += 1
+                };
             }
         }
-    }
-    squares
+        squares
+    })
 }
-
 
 fn main() {
     let grid: Grid<char> = utils::parse_lines(
@@ -86,7 +91,10 @@ fn main() {
         GridBuilder::new(),
         parse_line,
         utils::first,
-    ).unwrap().build().expect("Failed to build the grid");
+    )
+    .unwrap()
+    .build()
+    .expect("Failed to build the grid");
 
     println!("Part 1: {}", part1(&grid));
     println!("Part 2: {}", part2(&grid));
