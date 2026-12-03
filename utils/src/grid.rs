@@ -88,12 +88,16 @@ impl<T> Grid<T> {
         !(row >= self.height || col >= self.width)
     }
 
-    pub fn in_bounds_tup(&self, row_col: (usize, usize)) -> bool {
-        self.in_bounds(row_col.0, row_col.1)
+    pub fn in_bounds_t(&self, (row, col): (usize, usize)) -> bool {
+        self.in_bounds(row, col)
     }
 
     pub fn in_bounds_i(&self, row: isize, col: isize) -> bool {
         !(row < 0 || col < 0) && self.in_bounds(row as usize, col as usize)
+    }
+
+    pub fn in_bounds_it(&self, (row, col): (isize, isize)) -> bool {
+        self.in_bounds_i(row, col)
     }
 
 
@@ -141,9 +145,17 @@ impl<T: Clone> Grid<T> {
             .map(|index| self.data[index].clone())
     }
 
+    pub fn get_t(&self, (row, col): (usize, usize)) -> Result<T> {
+        self.get(row, col)
+    }
+
     pub fn get_i(&self, row: isize, col: isize) -> Result<T> {
         self.check_bounds_i(row, col)
             .map(|index| self.data[index].clone())
+    }
+
+    pub fn get_it(&self, (row, col): (isize, isize)) -> Result<T> {
+        self.get_i(row, col)
     }
 
     pub fn set(&mut self, row: usize, col: usize, value: T) -> Result<()> {
@@ -151,13 +163,17 @@ impl<T: Clone> Grid<T> {
             .map(|index| self.data[index] = value)
     }
 
-    pub fn set_tup(&mut self, row_col: (usize, usize), value: T) -> Result<()> {
-        self.set(row_col.0, row_col.1, value)
+    pub fn set_t(&mut self, (row, col): (usize, usize), value: T) -> Result<()> {
+        self.set(row, col, value)
     }
 
     pub fn set_i(&mut self, row: isize, col: isize, value: T) -> Result<()> {
         self.check_bounds_i(row, col)
             .map(|index| self.data[index] = value)
+    }
+
+    pub fn set_it(&mut self, (row, col): (isize, isize), value: T) -> Result<()> {
+        self.set_i(row, col, value)
     }
 
     pub fn empty_copy(&self, empty_value: &T) -> Self {
@@ -237,11 +253,11 @@ mod tests {
         assert_eq!(grid.height(), 3);
         assert_eq!(grid.width(), 2);
         assert_eq!(grid.get(0, 0).unwrap(), "00");
-        assert_eq!(grid.get(0, 1).unwrap(), "01");
+        assert_eq!(grid.get_t((0, 1)).unwrap(), "01");
         assert_eq!(grid.get(1, 0).unwrap(), "10");
         assert_eq!(grid.get(1, 1).unwrap(), "11");
         assert_eq!(grid.get_i(2isize, 0isize).unwrap(), "20");
-        assert_eq!(grid.get(2, 1).unwrap(), "21");
+        assert_eq!(grid.get_it((2isize, 1isize)).unwrap(), "21");
     }
 
     #[test]
@@ -252,13 +268,15 @@ mod tests {
         builder.add_row([5, 6]).unwrap();
 
         let mut grid = builder.build().expect("Failed to build grid");
-        grid.set(0, 1, 11).unwrap();
+        grid.set(0, 1, 12).unwrap();
+        grid.set_t((1, 0), 13).unwrap();
         grid.set_i(2isize, 0isize, 15).unwrap();
+        grid.set_it((2, 1), 16).unwrap();
         assert_eq!(grid.get(0, 0).unwrap(), 1);
-        assert_eq!(grid.get(0, 1).unwrap(), 11);
-        assert_eq!(grid.get(1, 0).unwrap(), 3);
+        assert_eq!(grid.get(0, 1).unwrap(), 12);
+        assert_eq!(grid.get(1, 0).unwrap(), 13);
         assert_eq!(grid.get(1, 1).unwrap(), 4);
         assert_eq!(grid.get(2, 0).unwrap(), 15);
-        assert_eq!(grid.get(2, 1).unwrap(), 6);
+        assert_eq!(grid.get(2, 1).unwrap(), 16);
     }
 }
