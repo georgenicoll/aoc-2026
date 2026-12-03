@@ -84,11 +84,20 @@ impl<T> Grid<T> {
         row * self.width + col
     }
 
+    pub fn in_bounds(&self, row: usize, col: usize) -> bool {
+        !(row >= self.height || col >= self.width)
+    }
+
+    pub fn in_bounds_i(&self, row: isize, col: isize) -> bool {
+        !(row < 0 || col < 0) && self.in_bounds(row as usize, col as usize)
+    }
+
+
     /// Checks that the row and column indices are within the bounds of the grid.
     /// Returns the linear index corresponding to the (row, col) position if valid.
     /// Otherwise, returns an error indicating that the indices are out of bounds.
     fn check_bounds(&self, row: usize, col: usize) -> Result<usize> {
-        if row >= self.height || col >= self.width {
+        if !self.in_bounds(row, col) {
             Err(anyhow!("Index out of bounds: ({}, {})", row, col))
         } else {
             Ok(self.flat_index(row, col))
@@ -98,7 +107,7 @@ impl<T> Grid<T> {
     /// Checks the bounds for isize indices, converting them to usize if valid.
     /// Convenience method to allow for negative indexing checks.
     fn check_bounds_i(&self, row: isize, col: isize) -> Result<usize> {
-        if row < 0 || col < 0 {
+        if !self.in_bounds_i(row, col) {
             return Err(anyhow!("Index out of bounds: ({}, {})", row, col));
         }
         self.check_bounds(row as usize, col as usize)
