@@ -18,8 +18,8 @@ fn is_tree_at(grid: &Grid<char>, row: usize, col: usize) -> bool {
     is_tree(&possible_tree)
 }
 
-fn is_tree_at_tup(grid: &Grid<char>, row_col: (usize, usize)) -> bool {
-    is_tree_at(grid, row_col.0, row_col.1)
+fn is_tree_at_t(grid: &Grid<char>, (row, col): (usize, usize)) -> bool {
+    is_tree_at(grid, row, col)
 }
 
 ///Function taking (grid, steps, row, col) and returning the number of squares found for the given top left
@@ -67,10 +67,10 @@ fn part2(grid: &Grid<char>) -> usize {
             let bottom_left = (row + steps - rotation, col);
             let bottom_right = (row + steps, col + steps - rotation);
 
-            if is_tree_at_tup(grid, top_left)
-                && is_tree_at_tup(grid, top_right)
-                && is_tree_at_tup(grid, bottom_left)
-                && is_tree_at_tup(grid, bottom_right)
+            if is_tree_at_t(grid, top_left)
+                && is_tree_at_t(grid, top_right)
+                && is_tree_at_t(grid, bottom_left)
+                && is_tree_at_t(grid, bottom_right)
             {
                 squares += 1
             };
