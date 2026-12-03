@@ -61,9 +61,12 @@ struct EdgeDetail<W> {
     bi_directional: bool,
 }
 
-impl <W> EdgeDetail<W> {
+impl<W> EdgeDetail<W> {
     fn new(weight: W, bi_directional: bool) -> EdgeDetail<W> {
-        EdgeDetail { weight, bi_directional }
+        EdgeDetail {
+            weight,
+            bi_directional,
+        }
     }
 }
 
@@ -85,7 +88,22 @@ pub struct Graph<ID, T, W> {
     edges: MapType<Edge<ID>, EdgeDetail<W>>,
 }
 
-impl<ID: Eq + Hash + Clone + Ord + Display, T: Clone, W: Num + Bounded + Copy + Ord> Graph<ID, T, W> {
+///Node is being visited
+///
+/// Parameters are:
+///   context: mutable context reference, update as required,
+///   visit: &Visit details - see [Visit] trait,
+///   data: pointer to the associated node data
+///
+/// Return:
+///   true: to continue processing,
+///   false: to stop and return
+///
+type VisitFunc<CTX, ID, T, W> = fn(&mut CTX, &Visit<ID, W>, &T) -> bool;
+
+impl<ID: Eq + Hash + Clone + Ord + Display, T: Clone, W: Num + Bounded + Copy + Ord>
+    Graph<ID, T, W>
+{
     pub fn new() -> Self {
         Self {
             nodes: MapType::new(),
@@ -117,8 +135,10 @@ impl<ID: Eq + Hash + Clone + Ord + Display, T: Clone, W: Num + Bounded + Copy + 
 
         self.add_edge_to_node(from.clone(), to.clone(), weight)?;
         self.add_edge_to_node(to.clone(), from.clone(), weight)?;
-        self.edges
-            .insert(Edge::new(from.clone(), to.clone()), EdgeDetail::new(weight, true));
+        self.edges.insert(
+            Edge::new(from.clone(), to.clone()),
+            EdgeDetail::new(weight, true),
+        );
 
         Ok(())
     }
@@ -126,8 +146,10 @@ impl<ID: Eq + Hash + Clone + Ord + Display, T: Clone, W: Num + Bounded + Copy + 
     ///Adds a directed edge with weight
     pub fn add_directed_edge_with_weight(&mut self, start: ID, end: ID, weight: W) -> Result<()> {
         self.add_edge_to_node(start.clone(), end.clone(), weight)?;
-        self.edges
-            .insert(Edge::new(start.clone(), end.clone()), EdgeDetail::new(weight, true));
+        self.edges.insert(
+            Edge::new(start.clone(), end.clone()),
+            EdgeDetail::new(weight, true),
+        );
 
         Ok(())
     }
@@ -152,12 +174,7 @@ impl<ID: Eq + Hash + Clone + Ord + Display, T: Clone, W: Num + Bounded + Copy + 
             .copied()
     }
 
-    pub fn dfs<CTX>(
-        &self,
-        context: CTX,
-        start: ID,
-        visit: fn(CTX, &Visit<ID, W>, &T) -> CTX,
-    ) -> CTX {
+    pub fn dfs<CTX>(&self, context: CTX, start: ID, visit: VisitFunc<CTX, ID, T, W>) -> CTX {
         let mut stack: Vec<Visit<ID, W>> = Vec::new();
         let mut visited: HashSet<ID> = HashSet::new();
         let mut ctx = context;
@@ -168,7 +185,9 @@ impl<ID: Eq + Hash + Clone + Ord + Display, T: Clone, W: Num + Bounded + Copy + 
             if visited.insert(visiting.id.clone()) {
                 let node = self.get_node(&visiting.id).unwrap();
 
-                ctx = visit(ctx, &visiting, &node.data);
+                if !visit(&mut ctx, &visiting, &node.data) {
+                    break;
+                }
 
                 for (key, edge_weight) in node.destinations.iter().rev() {
                     stack.push(Visit::new(
@@ -183,12 +202,7 @@ impl<ID: Eq + Hash + Clone + Ord + Display, T: Clone, W: Num + Bounded + Copy + 
         ctx
     }
 
-    pub fn bfs<CTX>(
-        &self,
-        context: CTX,
-        start: ID,
-        visit: fn(CTX, &Visit<ID, W>, &T) -> CTX,
-    ) -> CTX {
+    pub fn bfs<CTX>(&self, context: CTX, start: ID, visit: VisitFunc<CTX, ID, T, W>) -> CTX {
         let mut queue: VecDeque<Visit<ID, W>> = VecDeque::new();
         let mut visited: HashSet<ID> = HashSet::new();
         let mut ctx = context;
@@ -199,7 +213,9 @@ impl<ID: Eq + Hash + Clone + Ord + Display, T: Clone, W: Num + Bounded + Copy + 
         while let Some(visiting) = queue.pop_front() {
             let node = self.get_node(&visiting.id).unwrap();
 
-            ctx = visit(ctx, &visiting, &node.data);
+            if !visit(&mut ctx, &visiting, &node.data) {
+                break;
+            }
 
             for (key, edge_weight) in node.destinations.iter() {
                 if visited.insert(key.clone()) {
@@ -217,23 +233,16 @@ impl<ID: Eq + Hash + Clone + Ord + Display, T: Clone, W: Num + Bounded + Copy + 
 
     ///Dijkstra
     /// Return a map of all of the distances from the start node (won't contain a node if it didn't get visited)
-    pub fn dijkstra<CTX>(
-        &self,
-        context: CTX,
-        start: ID,
-        visit: fn(CTX, &Visit<ID, W>, &T) -> CTX,
-    ) -> CTX {
+    pub fn dijkstra<CTX>(&self, context: CTX, start: ID, visit: VisitFunc<CTX, ID, T, W>) -> CTX {
         let mut ctx = context;
         let mut visited_from: HashMap<ID, ID> = HashMap::new();
 
         //All nodes get MAX for start
-        let mut unvisited: PriorityQueue<ID, Reverse<W>> = self.nodes.keys().fold(
-            PriorityQueue::new(),
-            |mut acc, id| {
+        let mut unvisited: PriorityQueue<ID, Reverse<W>> =
+            self.nodes.keys().fold(PriorityQueue::new(), |mut acc, id| {
                 acc.push(id.clone(), Reverse(W::max_value()));
                 acc
-            }
-        );
+            });
         //Except start which gets 0
         unvisited.change_priority(&start, Reverse(W::zero()));
 
@@ -241,15 +250,21 @@ impl<ID: Eq + Hash + Clone + Ord + Display, T: Clone, W: Num + Bounded + Copy + 
         while let Some((current, Reverse(distance))) = unvisited.pop() {
             if distance == W::max_value() {
                 //unreachable - we can stop, we've added all of the nodes we can reach
-                break
+                break;
             }
             if let Some(node) = self.nodes.get(&current) {
                 //visit the node - we pass the distance from the start in the visit
-                ctx = visit(
-                    ctx,
-                    &Visit::new(current.clone(), visited_from.get(&current).cloned(), distance),
+                if !visit(
+                    &mut ctx,
+                    &Visit::new(
+                        current.clone(),
+                        visited_from.get(&current).cloned(),
+                        distance,
+                    ),
                     &node.data,
-                );
+                ) {
+                    break;
+                }
 
                 for (neighbour, distance_to_neighbour) in &node.destinations {
                     //If we haven't yet visited this one and it's distance to get here is less than what we already have then update to this distance
@@ -266,7 +281,6 @@ impl<ID: Eq + Hash + Clone + Ord + Display, T: Clone, W: Num + Bounded + Copy + 
 
         ctx
     }
-
 }
 
 impl<ID: Display, T: Display, W: Display> Display for Graph<ID, T, W> {
@@ -277,7 +291,11 @@ impl<ID: Display, T: Display, W: Display> Display for Graph<ID, T, W> {
         }
         writeln!(f, "=== Edges ({}) ===", self.edges.len())?;
         for (edge, details) in &self.edges {
-            let directed = if details.bi_directional { "" } else { " directed" };
+            let directed = if details.bi_directional {
+                ""
+            } else {
+                " directed"
+            };
             writeln!(f, "{}[{}{}]", edge, details.weight, directed)?;
         }
         Ok(())
@@ -389,14 +407,18 @@ mod tests {
         visited: Vec<Visitation<T, W>>,
     }
 
-    fn visit<T: Copy, W: Copy>(mut ctx: Context<T, W>, visiting: &Visit<usize, W>, data: &T) -> Context<T, W> {
+    fn visit<T: Copy, W: Copy>(
+        ctx: &mut Context<T, W>,
+        visiting: &Visit<usize, W>,
+        data: &T,
+    ) -> bool {
         ctx.visited.push(Visitation(
             visiting.id,
             visiting.from,
             *data,
             visiting.distance,
         ));
-        ctx
+        true
     }
 
     #[test]
@@ -496,4 +518,34 @@ mod tests {
         )
     }
 
+    #[test]
+    fn run_dijkstra_find_shortest_path() {
+        let graph = dijkstra_graph();
+
+        let context = graph.dijkstra(
+            Context {
+                visited: Vec::new(),
+            },
+            1,
+            |ctx, visiting, data| {
+                ctx.visited.push(Visitation(
+                    visiting.id,
+                    visiting.from,
+                    *data,
+                    visiting.distance,
+                ));
+                visiting.id != 6
+            },
+        );
+
+        assert_eq!(
+            context.visited,
+            vec![
+                Visitation(1, None, 1, 0),
+                Visitation(2, Some(1), 2, 1),
+                Visitation(3, Some(1), 3, 9),
+                Visitation(6, Some(3), 6, 11),
+            ],
+        )
+    }
 }

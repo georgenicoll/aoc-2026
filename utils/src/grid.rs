@@ -100,7 +100,6 @@ impl<T> Grid<T> {
         self.in_bounds_i(row, col)
     }
 
-
     /// Checks that the row and column indices are within the bounds of the grid.
     /// Returns the linear index corresponding to the (row, col) position if valid.
     /// Otherwise, returns an error indicating that the indices are out of bounds.
