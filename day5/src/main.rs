@@ -60,39 +60,27 @@ fn parse_line(_context: &mut (), line: String) -> Result<Vec<Key>> {
 fn press_on_zero(key: &Key) -> String {
     match *key {
         Key::Number(n) => format!("{}", n),
-        Key::Change(x, y) => {
-            if x == '0' {
-                format!("{}", y)
-            } else {
-                "0".to_string()
-            }
-        },
-        Key::Mult(_) => "0".to_string(),
-        Key::Div(_) => "0".to_string(),
-        Key::Oct => "0".to_string(),
-        Key::Bksp => "0".to_string(),
+        Key::Change('0', y) => format!("{}", y),
+        _ => '0'.to_string(),
     }
 }
 
 fn press_non_zero(current_display: &str, key: &Key) -> String {
-    let current_num = current_display.parse::<usize>().unwrap();
+    let current_num = { || current_display.parse::<usize>().unwrap() };
     match *key {
         Key::Number(n) => format!("{}{}", current_display, n),
-        Key::Mult(n) => format!("{}", current_num * n),
-        Key::Div(n) => format!("{}", current_num / n),
+        Key::Mult(n) => format!("{}", current_num() * n),
+        Key::Div(n) => format!("{}", current_num() / n),
         Key::Change(x, y) => current_display
             .chars()
             .map(|c| if c == x { y } else { c })
             .collect(),
-        Key::Oct => format!("{:o}", current_num),
+        Key::Oct => format!("{:o}", current_num()),
+        Key::Bksp if current_display.len() <= 1 => '0'.to_string(),
         Key::Bksp => {
-            if current_display.len() <= 1 {
-                "0".to_string()
-            } else {
-                let mut dropped = current_display.to_string();
-                dropped.pop();
-                dropped
-            }
+            let mut minus_last = current_display.chars();
+            minus_last.next_back();
+            minus_last.collect()
         }
     }
 }
@@ -111,13 +99,13 @@ fn hit_next_key(
     remaining_presses: usize,
     current_display: &str,
 ) {
-    let remaining_presses = remaining_presses - 1;
+    let remaining_presses_after_this = remaining_presses - 1;
     for key in keys {
         let display = press_key(current_display, key);
-        if remaining_presses == 0 {
+        if remaining_presses_after_this == 0 {
             numbers.insert(display);
         } else {
-            hit_next_key(numbers, keys, remaining_presses, &display);
+            hit_next_key(numbers, keys, remaining_presses_after_this, &display);
         }
     }
 }
@@ -139,15 +127,15 @@ fn part2(keys: &[Key]) -> usize {
     while !new_numbers.is_empty() {
         next_new_numbers.clear();
 
-        //for each new number, press each key...
+        //for each new number, press each key and see what display we get...
         for number in &new_numbers {
             for key in keys {
-                let next_candidate = press_key(number, key);
-                //if the result is valid (4 chars or less) and we didn't see the result yet
-                //then try it on the next round
-                if next_candidate.len() <= 4 && !numbers.contains(&next_candidate) {
-                    next_new_numbers.push(next_candidate.clone());
-                    numbers.insert(next_candidate);
+                let next_possible_display = press_key(number, key);
+                //if the next display is valid (4 chars or less in this case) AND we didn't see the result yet
+                //then we should record it and try it on the next round
+                if next_possible_display.len() <= 4 && !numbers.contains(&next_possible_display) {
+                    numbers.insert(next_possible_display.clone());
+                    next_new_numbers.push(next_possible_display);
                 }
             }
         }
