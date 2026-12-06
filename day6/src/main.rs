@@ -71,7 +71,7 @@ fn populate_rows(connections: &Connections) -> (Rows, Coordinates) {
         .find(|item| item.1.len() == 2)
         .unwrap();
 
-    let mut top_row: Vec<usize> = Vec::new();
+    let mut top_row = Row::new();
     insert_node(&mut added, &mut coordinates, &mut top_row, 0, *corner.0);
 
     let mut from = *corner.0;
@@ -90,7 +90,7 @@ fn populate_rows(connections: &Connections) -> (Rows, Coordinates) {
     let mut last_row = top_row;
     while added.len() < connections.len() {
 
-        let mut next_row : Vec<usize> = Vec::new();
+        let mut next_row = Row::new();
 
         //Seed the first node on the new row
         let first_last = last_row[0];
@@ -161,7 +161,7 @@ const TRANSFORMATIONS: &[(&str, Transformation)] = &[
     ("flip + rotate 270", Transformation::Composed(&[Transformation::Leaf(flip_vertically), Transformation::Leaf(rotate_90), Transformation::Leaf(rotate_90), Transformation::Leaf(rotate_90)])),
 ];
 
-fn part1(connections: &mut Connections) -> usize {
+fn part1(connections: &Connections) -> usize {
     let (rows, _) = populate_rows(connections);
 
     let height = rows.len();
@@ -240,6 +240,6 @@ fn main() {
         utils::first,
     ).unwrap();
 
-    println!("Part 1: {}", part1(&mut connections.clone()));
+    println!("Part 1: {}", part1(&connections.clone()));
     println!("Part 2: {:?}", part2(&connections.clone(), light_coordinates, wanted_id));
 }
