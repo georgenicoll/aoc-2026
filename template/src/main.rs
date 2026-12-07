@@ -9,8 +9,8 @@ fn part1(parsed: &[i32]) -> usize {
     parsed.len()
 }
 
-fn part2(parsed: &[i32]) -> i32 {
-    parsed.iter().sum()
+fn part2(parsed: &[i32]) -> usize {
+    parsed.len()
 }
 
 
