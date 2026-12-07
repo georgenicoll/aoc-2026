@@ -48,24 +48,23 @@ fn get_id(instruction: &Instruction) -> ID {
 }
 
 fn connected_instructions(instructions: &[Instruction], looking_for: &String) -> Vec<Instruction> {
-    let mut adj: HashMap<ID, Vec<ID>> = HashMap::new();
+    let mut edges: HashMap<ID, Vec<ID>> = HashMap::new();
 
-    fn add_adjacent(adj: &mut HashMap<ID, Vec<ID>>, a: &ID, b: &ID) {
-        adj.entry(a.to_string()).or_default().push(b.clone());
-        adj.entry(b.to_string()).or_default().push(a.clone());
-
+    fn add_edges(edges: &mut HashMap<ID, Vec<ID>>, a: &ID, b: &ID) {
+        edges.entry(a.to_string()).or_default().push(b.clone());
+        edges.entry(b.to_string()).or_default().push(a.clone());
     }
 
     for instruction in instructions {
         match instruction {
             Instruction::IsAt { .. } => {},
             Instruction::IsFrom { id, other, .. } => {
-                add_adjacent(&mut adj, id, other);
+                add_edges(&mut edges, id, other);
             },
             Instruction::Between(IsBetween { id, other_1, other_2 }) => {
-                add_adjacent(&mut adj, id, other_1);
-                add_adjacent(&mut adj, id, other_2);
-                add_adjacent(&mut adj, other_1, other_2);
+                add_edges(&mut edges, id, other_1);
+                add_edges(&mut edges, id, other_2);
+                add_edges(&mut edges, other_1, other_2);
             },
         }
     }
@@ -76,7 +75,7 @@ fn connected_instructions(instructions: &[Instruction], looking_for: &String) ->
         if !components.insert(next.clone()) {
             continue;
         }
-        if let Some(neighbours) = adj.get(next) {
+        if let Some(neighbours) = edges.get(next) {
             for neighbour in neighbours {
                 queue.push_back(neighbour);
            }
