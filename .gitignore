@@ -30,3 +30,4 @@ input*.txt
 
 # Avoid checking in debug outputs
 output*.txt
+out.txt
