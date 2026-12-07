@@ -5,6 +5,7 @@ use std::{
 
 use anyhow::Result;
 use itertools::Itertools;
+use nalgebra::DMatrix;
 use parse_display::{Display, FromStr};
 
 type ID = String;
@@ -230,7 +231,7 @@ fn calculate(instructions: &[Instruction], looking_for: ID) -> Coord {
             println!(
                 "================================================================================"
             );
-            output_remaining(&next_instructions, &memory);
+            // output_remaining(&next_instructions, &memory);
             panic!("None were processed");
         } else {
             println!("Remaining to process: {}", next_instructions.len())
@@ -245,6 +246,19 @@ fn calculate(instructions: &[Instruction], looking_for: ID) -> Coord {
     }
 
     *memory.get(&looking_for).unwrap()
+}
+
+fn solve(instructions: &[Instruction], looking_for: ID) -> (isize, isize) {
+    let ids = instructions.iter().flat_map(|instruction| match instruction {
+        Instruction::IsAt { id, x: _, y: _ } => vec![id.clone()],
+        Instruction::IsFrom { id, x: _, y: _, other } => vec![id.clone(), other.clone()],
+        Instruction::Between(IsBetween { id, other_1, other_2 }) => vec![id.clone(), other_1.clone(), other_2.clone()],
+    }).unique().collect_vec();
+    let col_indexes: HashMap<String, usize> = ids.into_iter().enumerate().map(|(index, id)| (id, index)).collect();
+
+    DMatrix::<Ration
+
+    (0,0)
 }
 
 fn main() {
@@ -267,5 +281,5 @@ fn main() {
     //     "Part 1: {:?}",
     //     calculate(&instructions, "SHOVEL".to_string())
     // );
-    println!("Part 2: {:?}", calculate(&instructions, "X".to_string()));
+    println!("Part 2: {:?}", solve(&instructions, "X".to_string()));
 }
