@@ -1,0 +1,4 @@
+WNBTKP is between CVJS and X
+WNBTKP is between CVJS and TBMM
+WNBTKP is at 10,10
+CVJS is at 0,0
