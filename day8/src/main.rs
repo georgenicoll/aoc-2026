@@ -40,21 +40,19 @@ fn char_in_seed(seed: &str, index: NumType) -> char {
 
         //we are always slightly under (apart from the last one so go for ceil)
         let step_num = (numerator / denominator).ceil() as NumType;
+        let window_length = if step_num % 2 == 0 {
+            (step_num + 1) * step_num / 2
+        } else {
+            //1 less window (so -1 cancels with the + 1 and add the steps for the last one)
+            (step_num) * (step_num - 1) / 2 + step_num
+        };
+        let step_start = window_length - step_num + seed.len();
 
-        fn calculate_step_start(seed_length: NumType, step_num: NumType) -> NumType {
-            let window_size = if step_num % 2 == 0 {
-                (step_num + 1) * step_num / 2
-            } else {
-                //1 less window (so -1 cancels with the + 1 and add the steps for the last one)
-                (step_num) * (step_num - 1) / 2 + step_num
-            };
-            window_size - step_num + seed_length
-        }
-        let step_start = calculate_step_start(seed.len(), step_num);
-
-        //start index (remember this is reversed so we need)
+        //start index (remember this is reversed so we need to move the index forward
+        //the same amount we are back from the window end)
         let start_index = step_num - 1;
         let next_index = start_index + (step_start + step_num - 1 - index);
+
         (next_index, None)
     }
 
@@ -86,7 +84,6 @@ fn part2(context: &Context) -> String {
         context.length.unwrap(),
     )
 }
-
 
 fn main() {
     let context = utils::parse_lines(
