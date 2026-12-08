@@ -1,28 +1,126 @@
 use anyhow::Result;
-use itertools::Itertools;
 
-fn parse_line(_context: &mut (), line: String) -> Result<i32> {
-    Ok(line.parse::<i32>()?)
+type NumType = usize;
+
+#[derive(Default, Debug)]
+struct Context {
+    seed: Option<String>,
+    start: Option<NumType>,
+    length: Option<NumType>,
 }
 
-fn part1(parsed: &[i32]) -> usize {
-    parsed.len()
+
+fn parse_line(context: &mut Context, line: String) -> Result<()> {
+    if context.seed.is_none() {
+        context.seed = Some(line["Seed: ".len()..].to_string());
+    } else if context.start.is_none() {
+        context.start = Some(line["Password start: ".len()..].parse::<NumType>()?);
+    } else {
+        context.length = Some(line["Password length: ".len()..].parse::<NumType>()?);
+    }
+    Ok(())
 }
 
-fn part2(parsed: &[i32]) -> usize {
-    parsed.len()
+fn char_in_seed(seed: &str, index: NumType) -> char {
+
+    fn index_in_seed(seed: &str, index: NumType) -> (NumType, Option<char>) {
+        if index < seed.len() as NumType {
+            return (index, Some(seed.chars().nth(index as usize).unwrap()));
+        }
+        //which index will this one start at
+        let mut step_start = seed.len() as NumType;
+        let mut step_num = 1; //also the seed length
+        while step_start + step_num - 1 < index {
+            step_start += step_num;
+            step_num += 1;
+        }
+        //start index (remember this is reversed)
+        let start_index = step_num - 1;
+        let next_index = start_index + (step_start + step_num - 1 - index);
+        (next_index, None)
+    }
+
+    let mut current_index = index;
+    loop {
+        match index_in_seed(seed, current_index) {
+            (_, Some(char)) => { return char },
+            (next_index, _) => { current_index = next_index; }
+        }
+    }
+}
+
+fn get_password(seed: &str, start: NumType, length: NumType) -> String {
+    (start - 1..start - 1 + length).map(|index| char_in_seed(&seed, index)).collect()
+}
+
+fn part1(context: &Context) -> String {
+    get_password(
+        &context.seed.clone().unwrap(),
+        context.start.unwrap(),
+        context.length.unwrap(),
+    )
+}
+
+fn part2(context: &Context) -> String {
+    get_password(
+        &context.seed.clone().unwrap(),
+        context.start.unwrap() + 100000000000000,
+        context.length.unwrap(),
+    )
 }
 
 
 fn main() {
-    let parsed = utils::parse_lines(
-        "test-input.txt",
-        (),
+    let context = utils::parse_lines(
+        // "test-input.txt",
+        //"my-test-input.txt",
+        "input.txt",
+        Context::default(),
         parse_line,
-        utils::second,
+        utils::first,
     ).unwrap();
 
-    println!("{}", parsed.iter().format("\n"));
-    println!("Part 1: {}", part1(&parsed));
-    println!("Part 2: {}", part2(&parsed));
+    println!("{:?}", context);
+    println!("Part 1: {}", part1(&context));
+    println!("Part 2: {}", part2(&context));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn individual_char_in_seed_is_corect() {
+        let seed = "abcde".to_string();
+        assert_eq!(char_in_seed(&seed, 19), 'e');
+        assert_eq!(char_in_seed(&seed, 18), 'a');
+        assert_eq!(char_in_seed(&seed, 17), 'c');
+    }
+
+    #[test]
+    fn char_in_seed_is_corect() {
+        let seed = "abcde".to_string();
+        assert_eq!(char_in_seed(&seed, 0), 'a');
+        assert_eq!(char_in_seed(&seed, 1), 'b');
+        assert_eq!(char_in_seed(&seed, 2), 'c');
+        assert_eq!(char_in_seed(&seed, 3), 'd');
+        assert_eq!(char_in_seed(&seed, 4), 'e');
+        assert_eq!(char_in_seed(&seed, 5), 'a');
+        assert_eq!(char_in_seed(&seed, 6), 'c');
+        assert_eq!(char_in_seed(&seed, 7), 'b');
+        assert_eq!(char_in_seed(&seed, 8), 'e');
+        assert_eq!(char_in_seed(&seed, 9), 'd');
+        assert_eq!(char_in_seed(&seed, 10), 'c');
+        assert_eq!(char_in_seed(&seed, 11), 'c');
+        assert_eq!(char_in_seed(&seed, 12), 'a');
+        assert_eq!(char_in_seed(&seed, 13), 'e');
+        assert_eq!(char_in_seed(&seed, 14), 'd');
+        assert_eq!(char_in_seed(&seed, 15), 'e');
+        assert_eq!(char_in_seed(&seed, 16), 'b');
+        assert_eq!(char_in_seed(&seed, 17), 'c');
+        assert_eq!(char_in_seed(&seed, 18), 'a');
+        assert_eq!(char_in_seed(&seed, 19), 'e');
+        assert_eq!(char_in_seed(&seed, 20), 'c');
+    }
+
 }
