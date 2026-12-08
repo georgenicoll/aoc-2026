@@ -27,14 +27,32 @@ fn char_in_seed(seed: &str, index: NumType) -> char {
         if index < seed.len() as NumType {
             return (index, Some(seed.chars().nth(index as usize).unwrap()));
         }
-        //which index will this one start at
-        let mut step_start = seed.len() as NumType;
-        let mut step_num = 1; //also the seed length
-        while step_start + step_num - 1 < index {
-            step_start += step_num;
-            step_num += 1;
+
+        let a = 1.0;
+        let b = 1.0;
+        let c = ((index + 1 - seed.len() as NumType) as f64 * -2.0) as f64;
+
+        let b_squared_minus_4ac = b * b - 4.0 * a * c;
+        let root_b_squared_mins_4ac = b_squared_minus_4ac.sqrt();
+
+        let numerator = -b + root_b_squared_mins_4ac;
+        let denominator = 2.0 * a;
+
+        //we are always slightly under (apart from the last one so go for ceil)
+        let step_num = (numerator / denominator).ceil() as NumType;
+
+        fn calculate_step_start(seed_length: NumType, step_num: NumType) -> NumType {
+            let window_size = if step_num % 2 == 0 {
+                (step_num + 1) * step_num / 2
+            } else {
+                //1 less window (so -1 cancels with the + 1 and add the steps for the last one)
+                (step_num) * (step_num - 1) / 2 + step_num
+            };
+            window_size - step_num + seed_length
         }
-        //start index (remember this is reversed)
+        let step_start = calculate_step_start(seed.len(), step_num);
+
+        //start index (remember this is reversed so we need)
         let start_index = step_num - 1;
         let next_index = start_index + (step_start + step_num - 1 - index);
         (next_index, None)
