@@ -24,13 +24,15 @@ fn parse_line(context: &mut Context, line: String) -> Result<()> {
 fn char_in_seed(seed: &str, index: NumType) -> char {
 
     fn index_in_seed(seed: &str, index: NumType) -> (NumType, Option<char>) {
+        //If index is within the initial seed, just grab the character
         if index < seed.len() as NumType {
-            return (index, Some(seed.chars().nth(index as usize).unwrap()));
+            return (index, Some(seed.chars().nth(index).unwrap()));
         }
 
+        //use the quadratic formula to quickly get the step for the given index
         let a = 1.0;
         let b = 1.0;
-        let c = ((index + 1 - seed.len() as NumType) as f64 * -2.0) as f64;
+        let c = (index + 1 - seed.len()) as f64 * -2.0;
 
         let b_squared_minus_4ac = b * b - 4.0 * a * c;
         let root_b_squared_mins_4ac = b_squared_minus_4ac.sqrt();
@@ -40,16 +42,12 @@ fn char_in_seed(seed: &str, index: NumType) -> char {
 
         //we are always slightly under (apart from the last one so go for ceil)
         let step_num = (numerator / denominator).ceil() as NumType;
-        let window_length = if step_num % 2 == 0 {
-            (step_num + 1) * step_num / 2
-        } else {
-            //1 less window (so -1 cancels with the + 1 and add the steps for the last one)
-            (step_num) * (step_num - 1) / 2 + step_num
-        };
+        //now get the start index of the step for use in the calculation below
+        let window_length = (step_num + 1) * step_num / 2;
         let step_start = window_length - step_num + seed.len();
 
-        //start index (remember this is reversed so we need to move the index forward
-        //the same amount we are back from the window end)
+        //next index calculated from the start of the step. Remeber reversed...
+        //we need to move the index forward the same amount the index is back from the window end
         let start_index = step_num - 1;
         let next_index = start_index + (step_start + step_num - 1 - index);
 
@@ -66,7 +64,7 @@ fn char_in_seed(seed: &str, index: NumType) -> char {
 }
 
 fn get_password(seed: &str, start: NumType, length: NumType) -> String {
-    (start - 1..start - 1 + length).map(|index| char_in_seed(&seed, index)).collect()
+    (start - 1..start - 1 + length).map(|index| char_in_seed(seed, index)).collect()
 }
 
 fn part1(context: &Context) -> String {
