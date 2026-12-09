@@ -192,7 +192,7 @@ impl<T: fmt::Display> fmt::Display for Grid<T> {
             for col in 0..self.width {
                 write!(f, "{}", self.data[self.flat_index(row, col)])?;
                 if col < self.width - 1 {
-                    write!(f, " ")?;
+                    write!(f, "")?;
                 }
             }
             writeln!(f)?;
