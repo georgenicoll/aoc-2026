@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashSet, VecDeque};
+use std::collections::HashSet;
 
 use anyhow::Result;
 use utils::{Grid, GridBuilder};
@@ -157,18 +157,6 @@ fn part1(grid: &Grid<char>) -> usize {
     calculate_print_time(&grid)
 }
 
-fn find_first_damaged(grid: &Grid<char>) -> Option<(isize, isize)> {
-    for row in 0..grid.height() {
-        for col in 0..grid.width() {
-            let cell = grid.get(row, col).unwrap();
-            if cell == DAMAGED {
-                return Some((row as isize, col as isize));
-            }
-        }
-    }
-    None
-}
-
 fn count_obstructions(grid: &Grid<char>) -> usize {
     let mut num = 0;
     for row in 0..grid.height() {
@@ -182,220 +170,165 @@ fn count_obstructions(grid: &Grid<char>) -> usize {
     num
 }
 
-fn count_damaged(grid: &Grid<char>) -> usize {
-    let mut num = 0;
-    for row in 0..grid.height() {
-        for col in 0..grid.width() {
-            let cell = grid.get(row, col).unwrap();
-            if cell == DAMAGED {
-                num += 1;
-            }
-        }
-    }
-    num
-}
-
 type Coord = (isize, isize);
 
-struct Choices {
-    coord: Coord,
-    remaining_choices: Vec<(char, Coord)>,
-}
-
-fn calculate_choices(cell: char, row: isize, col: isize, from: Option<Coord>) -> Vec<(char, Coord)> {
-    let from_row = from.map(|f| f.0);
-    let from_col = from.map(|f| f.1);
-
+fn get_damaged_cells(grid: &Grid<char>) -> Vec<Coord> {
     let mut result = Vec::new();
 
-    match cell {
-        VERTICAL => {
-            if row == from_row.unwrap_or(row - 1) + 1 { result.push((cell, (row + 1, col))); }
-            if row == from_row.unwrap_or(row + 1) - 1 { result.push((cell, (row - 1, col))); }
-        },
-        HORIZONTAL => {
-            if col == from_col.unwrap_or(col - 1) + 1 { result.push((cell, (row, col + 1))); }
-            if col == from_col.unwrap_or(col + 1) - 1 { result.push((cell, (row, col - 1))); }
-        },
-        BELOW_AND_RIGHT => {
-            if row == from_row.unwrap_or(row + 1) - 1 { result.push((cell, (row, col + 1))); }
-            if col == from_col.unwrap_or(col + 1) - 1 { result.push((cell, (row + 1, col))); }
-        },
-        BELOW_AND_LEFT => {
-            if row == from_row.unwrap_or(row + 1) - 1 { result.push((cell, (row, col - 1))); }
-            if col == from_col.unwrap_or(col - 1) + 1 { result.push((cell, (row + 1, col))); }
-        },
-        ABOVE_AND_RIGHT => {
-            if row == from_row.unwrap_or(row - 1) + 1 { result.push((cell, (row, col + 1))); }
-            if col == from_col.unwrap_or(col + 1) - 1 { result.push((cell, (row - 1, col))); }
-        },
-        ABOVE_AND_LEFT => {
-            if row == from_row.unwrap_or(row - 1) + 1 { result.push((cell, (row, col - 1))); }
-            if col == from_col.unwrap_or(col - 1) + 1 { result.push((cell, (row - 1, col))); }
-        },
-        _ => panic!("Shouldn't be calculating on a {}", cell)
+    for row in 0..grid.height() as isize {
+        for col in 0..grid.width() as isize {
+            match grid.get_i(row, col) {
+                Ok(DAMAGED) => { result.push((row, col)); },
+                _ => {},
+            }
+        }
     }
 
     result
 }
 
-///Look at this cell and calculate the choices from it (not we only worry about damaged cells)
-fn create_choices(grid: &Grid<char>, (row, col): Coord, from: Option<Coord>) -> Option<Choices> {
-    let cell = grid.get_i(row, col).unwrap();
+fn get_connections(grid: &Grid<char>, cell: Coord) -> (Vec<Coord>, HashSet<Coord>) {
+    let above = (cell.0 - 1, cell.1);
+    let left = (cell.0, cell.1 - 1);
+    let right = (cell.0, cell.1 + 1);
+    let below = (cell.0 + 1, cell.1);
 
-    if cell != DAMAGED {
-        //Only allowed to navigate to another damaged
-        return None;
+    let mut incoming_connections = Vec::new();
+    let mut open_connections = HashSet::new();
+
+    match grid.get_i(above.0, above.1) {
+        Ok(VERTICAL | BELOW_AND_LEFT | BELOW_AND_RIGHT) => { incoming_connections.push(above) },
+        Ok(DAMAGED) => { open_connections.insert(above); },
+        _ => {},
     }
-
-    //If we can repair directly, then use the repair
-    if let Some(repair) = repair_trace(grid, row, col) {
-        return Some(Choices { coord: (row, col), remaining_choices: calculate_choices(repair, row, col, from) })
+    match grid.get_i(left.0, left.1) {
+        Ok(HORIZONTAL | BELOW_AND_RIGHT | ABOVE_AND_RIGHT ) => { incoming_connections.push(left) },
+        Ok(DAMAGED) => { open_connections.insert(left); },
+        _ => {},
     }
-
-    //work out where we can get to from this cell
-    let (above, left, right, below) = get_surrounding(grid, row, col);
-    let (above, left, right, below) = replace_surrounding_connections(above, left, right, below);
-
-    let mut choices = Vec::new();
-
-    if above == VERTICAL && below == DAMAGED {
-        choices.push((VERTICAL, (row + 1, col)));
+    match grid.get_i(right.0, right.1) {
+        Ok(HORIZONTAL | BELOW_AND_LEFT | ABOVE_AND_LEFT) => { incoming_connections.push(right) },
+        Ok(DAMAGED) => { open_connections.insert(right); },
+        _ => {},
     }
-    if above == DAMAGED && below == VERTICAL {
-        choices.push((VERTICAL, (row - 1, col)));
-    }
-
-    if left == HORIZONTAL && right == DAMAGED {
-        choices.push((HORIZONTAL, (row, col + 1)));
-    }
-    if left == DAMAGED && right == HORIZONTAL {
-        choices.push((HORIZONTAL, (row, col - 1)));
+    match grid.get_i(below.0, below.1) {
+        Ok(VERTICAL | ABOVE_AND_LEFT | ABOVE_AND_RIGHT) => { incoming_connections.push(below) },
+        Ok(DAMAGED) => { open_connections.insert(below); },
+        _ => {},
     }
 
-    if below == VERTICAL && right == DAMAGED {
-        choices.push((BELOW_AND_RIGHT, (row, col + 1)));
-    }
-    if below == DAMAGED && right == HORIZONTAL {
-        choices.push((BELOW_AND_RIGHT, (row + 1, col)));
-    }
-    if below == VERTICAL && left == DAMAGED {
-        choices.push((BELOW_AND_LEFT, (row, col - 1)));
-    }
-    if below == DAMAGED && left == HORIZONTAL {
-        choices.push((BELOW_AND_LEFT, (row + 1, col)));
-    }
-
-    if above == VERTICAL && right == DAMAGED {
-        choices.push((ABOVE_AND_RIGHT, (row, col + 1)));
-    }
-    if above == DAMAGED && right == HORIZONTAL {
-        choices.push((ABOVE_AND_RIGHT, (row - 1, col)));
-    }
-    if above == VERTICAL && left == DAMAGED {
-        choices.push((ABOVE_AND_LEFT, (row, col - 1)));
-    }
-    if above == DAMAGED && left == HORIZONTAL {
-        choices.push((ABOVE_AND_LEFT, (row - 1, col)));
-    }
-
-    Some(Choices { coord: (row, col), remaining_choices: choices })
+    (incoming_connections, open_connections)
 }
 
-fn get_damaged(grid: &Grid<char>, (row, col): Coord) -> Option<Coord> {
-    match grid.get_i(row, col) {
-        Ok(DAMAGED) => Some((row, col)),
-        _ => None
-    }
-}
+const UP: Coord = (-1, 0);
+const LEFT: Coord = (0, -1);
+const RIGHT: Coord = (0, 1);
+const DOWN: Coord = (1, 0);
 
-fn find_surrounding_damaged(grid: &Grid<char>, (row, col): Coord) -> Vec<Coord> {
-    fn add_damaged(grid: &Grid<char>, result: &mut Vec<Coord>, row: isize, col: isize) {
-        if let Some(coord) = get_damaged(grid, (row, col)) {
-            result.push(coord);
-        }
-    }
-    let mut damaged = Vec::new();
-    add_damaged(grid,&mut damaged, row - 1, col);
-    add_damaged(grid,&mut damaged, row, col - 1);
-    add_damaged(grid,&mut damaged, row, col + 1);
-    add_damaged(grid,&mut damaged, row + 1, col);
-    damaged
-}
-
-fn populate_damaged_group(grid: &Grid<char>, start_row: isize, start_col: isize) -> HashSet<Coord> {
-    //find all of the connected damaged - we will need to populate all of these
-    let mut damaged_cells: HashSet<Coord> = HashSet::new();
-
-    let mut queue: VecDeque<Coord> = VecDeque::from([(start_row, start_col)]);
-    while let Some(coord) = queue.pop_front() {
-        damaged_cells.insert(coord);
-
-        for coord in find_surrounding_damaged(grid, coord) {
-            if !damaged_cells.contains(&coord) {
-                queue.push_back(coord);
-            }
-        }
-    }
-
-    damaged_cells
-}
-
-fn repair_damaged_cells(grid: &mut Grid<char>, damaged_cells: &HashSet<Coord>) {
-    //We'll do a dfs search through the grid trying to put a connection in each point where we find a damaged, when we reach a dead end, we track back
-    //we'll populate and de-populate the grid as we do it.
-    let mut remaining: BTreeSet<Coord> = damaged_cells.iter().cloned().collect();
-
-    let (start_row, start_col) = remaining.iter().next().unwrap().clone();
-    let mut search: Vec<Choices> = vec![create_choices(&grid, (start_row, start_col), None).unwrap()];
-
-    while let Some(choice) = search.last_mut() {
-        let (row, col) = choice.coord;
-        //if we don't have any remaining choices in this one reverse and try the one above
-        if choice.remaining_choices.is_empty() {
-            grid.set_i(row, col, DAMAGED).unwrap();
-            println!("Dead End ({},{}):\n{}", row, col, grid);
-            remaining.insert((row, col));
-            search.pop().unwrap();
-            continue;
-        }
-        //next connection choice
-        let (connection_choice, (next_row, next_col)) = choice.remaining_choices.pop().unwrap();
-        grid.set_i(row, col, connection_choice).unwrap();
-        println!("Updating ({},{}):\n{}", row, col, grid);
-        remaining.remove(&choice.coord);
-
-        //If we visited all of the damaged cells, we are done
-        if remaining.is_empty() {
-            break;
-        }
-
-        //only add if it's' in the remaining, if not get the next remaining and process from there
-        let (next, from) = if remaining.contains(&(next_row, next_col)) {
-            (Some((next_row, next_col)), Some(choice.coord))
+fn calculate_new_direction(grid: &Grid<char>, cell: Coord, from: Coord) -> (isize, isize) {
+    match grid.get_i(cell.0, cell.1).ok() {
+        Some(VERTICAL) => (cell.0 - from.0, 0),
+        Some(HORIZONTAL) => (0, cell.1 - from.1),
+        Some(BELOW_AND_LEFT) => if cell.0 < from.0 {
+            LEFT
         } else {
-            (remaining.iter().next().cloned(), None)
-        };
-        if let Some((next_row, next_col)) = next {
-            if let Some(next_choice) = create_choices(&grid, (next_row, next_col), from) {
-                search.push(next_choice);
+            DOWN
+        },
+        Some(BELOW_AND_RIGHT) => if cell.0 < from.0 {
+            RIGHT
+        } else {
+            DOWN
+        },
+        Some(ABOVE_AND_RIGHT) => if cell.0 > from.0 {
+            RIGHT
+        } else {
+            UP
+        },
+        Some(ABOVE_AND_LEFT) => if cell.0 > from.0 {
+            LEFT
+        } else {
+            UP
+        },
+        _ => panic!("Can't calculate the direction")
+    }
+}
+
+fn follow_trace_to_damaged(grid: &Grid<char>, start_cell: Coord, from: Coord, expected_circuit_length: usize) -> Option<Coord> {
+    let mut trace_length = 0;
+    let mut current = start_cell;
+    let mut from = from;
+
+    while let Some(cell) = grid.get_i(current.0, current.1).ok() {
+        if cell == DAMAGED {
+            return Some(current);
+        }
+        if trace_length >= expected_circuit_length {
+            return None;
+        }
+
+        let (row_delta, column_delta) = calculate_new_direction(grid, current, from);
+
+        trace_length += 1;
+        from = current;
+        current = (current.0 + row_delta, current.1 + column_delta);
+    }
+
+    None
+}
+
+fn deduce_connection_type(cell: Coord, to_1: Coord, to_2: Coord) -> Option<char> {
+    let dir_1 = (to_1.0 - cell.0, to_1.1 - cell.1);
+    let dir_2 = (to_2.0 - cell.0, to_2.1 - cell.1);
+
+    match (dir_1, dir_2) {
+        (UP, DOWN) | (DOWN, UP) => Some(VERTICAL),
+        (LEFT, RIGHT) | (RIGHT, LEFT) => Some(HORIZONTAL),
+        (UP, LEFT) | (LEFT, UP) => Some(ABOVE_AND_LEFT),
+        (UP, RIGHT) | (RIGHT, UP) => Some(ABOVE_AND_RIGHT),
+        (DOWN, LEFT) | (LEFT, DOWN) => Some(BELOW_AND_LEFT),
+        (DOWN, RIGHT) | (RIGHT, DOWN) => Some(BELOW_AND_RIGHT),
+        _ => None,
+    }
+}
+
+//We use a 'heuristic'...  This looks for short circuits when we have a single forced connection and 2 open possibilities
+//If one possibility would short circuit, then choose the other
+fn populate_cell_connection(grid: &mut Grid<char>, cell: Coord, expected_circuit_length: usize) {
+    let (incoming_connections, mut open_connections) = get_connections(grid, cell);
+
+    if incoming_connections.len() == 1 && open_connections.len() > 1 {
+        //Follow the trace until we find a damaged node
+        if let Some(damaged) = follow_trace_to_damaged(grid, incoming_connections[0], cell, expected_circuit_length) {
+            open_connections.remove(&damaged);
+        }
+        //If we only have 1 remaining then use that forced direction
+        if open_connections.len() == 1 {
+            if let Some(connection_type) = deduce_connection_type(cell, *open_connections.iter().next().unwrap(), incoming_connections[0]) {
+                grid.set_i(cell.0, cell.1, connection_type).unwrap();
             }
         }
     }
-
-
 }
 
 fn part2(grid: &Grid<char>) -> usize {
     let mut grid = repair_grid(grid);
-    println!("{}", grid);
 
-    //for each group of connected damaged traces - we need to fill all of them
-    while let Some((row, col)) = find_first_damaged(&grid) {
-        let damaged_cells = populate_damaged_group(&grid, row, col);
-        println!("Found {} damaged cells in the next group: {:?}", damaged_cells.len(), damaged_cells);
+    let num_obstructions = count_obstructions(&grid);
+    let expected_circuit_length = grid.height() * grid.width() - num_obstructions;
 
-        repair_damaged_cells(&mut grid, &damaged_cells);
+    loop {
+        let damaged_cells = get_damaged_cells(&grid);
+        if damaged_cells.is_empty() {
+            break;
+        }
+
+        println!("Damaged: {}", damaged_cells.len());
+
+        for cell in damaged_cells.iter() {
+            populate_cell_connection(&mut grid, *cell, expected_circuit_length);
+        }
+
+        grid = repair_grid(&grid);
     }
 
     calculate_print_time(&grid)
@@ -405,7 +338,7 @@ fn main() {
     let grid = utils::parse_lines(
         //"test-input.txt",
         // "test-input-2.txt",
-        // "test-input-3.txt",
+        //"test-input-3.txt",
         "input.txt",
         GridBuilder::<char>::new(),
         parse_line,
