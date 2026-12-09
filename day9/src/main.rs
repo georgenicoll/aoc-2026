@@ -44,10 +44,26 @@ fn replace_surrounding_blocks(
     right: char,
     below: char,
 ) -> (char, char, char, char) {
-    let above = replace_with_same(above, HORIZONTAL, &[ABOVE_AND_RIGHT, ABOVE_AND_LEFT, OBSTRUCTION]);
-    let left = replace_with_same(left, VERTICAL, &[BELOW_AND_LEFT, ABOVE_AND_LEFT, OBSTRUCTION]);
-    let right = replace_with_same(right, VERTICAL, &[BELOW_AND_RIGHT, ABOVE_AND_RIGHT, OBSTRUCTION]);
-    let below = replace_with_same(below, HORIZONTAL, &[BELOW_AND_LEFT, BELOW_AND_RIGHT, OBSTRUCTION]);
+    let above = replace_with_same(
+        above,
+        HORIZONTAL,
+        &[ABOVE_AND_RIGHT, ABOVE_AND_LEFT, OBSTRUCTION],
+    );
+    let left = replace_with_same(
+        left,
+        VERTICAL,
+        &[BELOW_AND_LEFT, ABOVE_AND_LEFT, OBSTRUCTION],
+    );
+    let right = replace_with_same(
+        right,
+        VERTICAL,
+        &[BELOW_AND_RIGHT, ABOVE_AND_RIGHT, OBSTRUCTION],
+    );
+    let below = replace_with_same(
+        below,
+        HORIZONTAL,
+        &[BELOW_AND_LEFT, BELOW_AND_RIGHT, OBSTRUCTION],
+    );
     (above, left, right, below)
 }
 
@@ -78,7 +94,8 @@ fn repair_trace(grid: &Grid<char>, row: isize, col: isize) -> Option<char> {
 
     //Reduce matches...
     //Replace any equivalents of the horizontal or vertical with the horizontal or vertical for connections
-    let (above, left, right, below) = replace_surrounding_connections(above_orig, left_orig, right_orig, below_orig);
+    let (above, left, right, below) =
+        replace_surrounding_connections(above_orig, left_orig, right_orig, below_orig);
     // 2 connections can be connected now
     let connections_match = match (above, left, right, below) {
         (VERTICAL, _, _, VERTICAL) => Some(VERTICAL),
@@ -87,14 +104,15 @@ fn repair_trace(grid: &Grid<char>, row: isize, col: isize) -> Option<char> {
         (_, HORIZONTAL, _, VERTICAL) => Some(BELOW_AND_LEFT),
         (VERTICAL, _, HORIZONTAL, _) => Some(ABOVE_AND_RIGHT),
         (VERTICAL, HORIZONTAL, _, _) => Some(ABOVE_AND_LEFT),
-        _ => None
+        _ => None,
     };
     if connections_match.is_some() {
         return connections_match;
     }
 
     //Replace any equivalents of the horizontal or vertical with the horizontal or vertical for blockages
-    let (above, left, right, below) = replace_surrounding_blocks(above_orig, left_orig, right_orig, below_orig);
+    let (above, left, right, below) =
+        replace_surrounding_blocks(above_orig, left_orig, right_orig, below_orig);
     // things that have 2 blockages can now be deduced
     match (above, left, right, below) {
         (_, VERTICAL, VERTICAL, _) => Some(VERTICAL),
@@ -132,7 +150,7 @@ fn calculate_print_time(grid: &Grid<char>) -> usize {
 
 fn repair_grid(grid: &Grid<char>) -> Grid<char> {
     let mut grid = grid.clone();
-    //Loop through fixing any damaged, do this horizontally and then veritically until we can't fix any more
+    //Loop through fixing any damaged we can, repeat until we can do no more
     loop {
         let mut made_repair = false;
         for row in 0..grid.height() as isize {
@@ -140,7 +158,6 @@ fn repair_grid(grid: &Grid<char>) -> Grid<char> {
                 if let Some(repaired) = repair_trace(&grid, row, col) {
                     grid.set_i(row, col, repaired).unwrap();
                     made_repair = true;
-                    // println!("repaired ({},{}):\n{}\n", row, col, grid);
                 }
             }
         }
@@ -148,7 +165,6 @@ fn repair_grid(grid: &Grid<char>) -> Grid<char> {
             break;
         }
     }
-    // println!("Done repairing:\n{}", grid);
     grid
 }
 
@@ -177,9 +193,8 @@ fn get_damaged_cells(grid: &Grid<char>) -> Vec<Coord> {
 
     for row in 0..grid.height() as isize {
         for col in 0..grid.width() as isize {
-            match grid.get_i(row, col) {
-                Ok(DAMAGED) => { result.push((row, col)); },
-                _ => {},
+            if let Ok(DAMAGED) = grid.get_i(row, col) {
+                result.push((row, col));
             }
         }
     }
@@ -194,30 +209,38 @@ fn get_connections(grid: &Grid<char>, cell: Coord) -> (Vec<Coord>, HashSet<Coord
     let below = (cell.0 + 1, cell.1);
 
     let mut incoming_connections = Vec::new();
-    let mut open_connections = HashSet::new();
+    let mut possible_connections = HashSet::new();
 
     match grid.get_i(above.0, above.1) {
-        Ok(VERTICAL | BELOW_AND_LEFT | BELOW_AND_RIGHT) => { incoming_connections.push(above) },
-        Ok(DAMAGED) => { open_connections.insert(above); },
-        _ => {},
+        Ok(VERTICAL | BELOW_AND_LEFT | BELOW_AND_RIGHT) => incoming_connections.push(above),
+        Ok(DAMAGED) => {
+            possible_connections.insert(above);
+        }
+        _ => {}
     }
     match grid.get_i(left.0, left.1) {
-        Ok(HORIZONTAL | BELOW_AND_RIGHT | ABOVE_AND_RIGHT ) => { incoming_connections.push(left) },
-        Ok(DAMAGED) => { open_connections.insert(left); },
-        _ => {},
+        Ok(HORIZONTAL | BELOW_AND_RIGHT | ABOVE_AND_RIGHT) => incoming_connections.push(left),
+        Ok(DAMAGED) => {
+            possible_connections.insert(left);
+        }
+        _ => {}
     }
     match grid.get_i(right.0, right.1) {
-        Ok(HORIZONTAL | BELOW_AND_LEFT | ABOVE_AND_LEFT) => { incoming_connections.push(right) },
-        Ok(DAMAGED) => { open_connections.insert(right); },
-        _ => {},
+        Ok(HORIZONTAL | BELOW_AND_LEFT | ABOVE_AND_LEFT) => incoming_connections.push(right),
+        Ok(DAMAGED) => {
+            possible_connections.insert(right);
+        }
+        _ => {}
     }
     match grid.get_i(below.0, below.1) {
-        Ok(VERTICAL | ABOVE_AND_LEFT | ABOVE_AND_RIGHT) => { incoming_connections.push(below) },
-        Ok(DAMAGED) => { open_connections.insert(below); },
-        _ => {},
+        Ok(VERTICAL | ABOVE_AND_LEFT | ABOVE_AND_RIGHT) => incoming_connections.push(below),
+        Ok(DAMAGED) => {
+            possible_connections.insert(below);
+        }
+        _ => {}
     }
 
-    (incoming_connections, open_connections)
+    (incoming_connections, possible_connections)
 }
 
 const UP: Coord = (-1, 0);
@@ -229,36 +252,49 @@ fn calculate_new_direction(grid: &Grid<char>, cell: Coord, from: Coord) -> (isiz
     match grid.get_i(cell.0, cell.1).ok() {
         Some(VERTICAL) => (cell.0 - from.0, 0),
         Some(HORIZONTAL) => (0, cell.1 - from.1),
-        Some(BELOW_AND_LEFT) => if cell.0 < from.0 {
-            LEFT
-        } else {
-            DOWN
-        },
-        Some(BELOW_AND_RIGHT) => if cell.0 < from.0 {
-            RIGHT
-        } else {
-            DOWN
-        },
-        Some(ABOVE_AND_RIGHT) => if cell.0 > from.0 {
-            RIGHT
-        } else {
-            UP
-        },
-        Some(ABOVE_AND_LEFT) => if cell.0 > from.0 {
-            LEFT
-        } else {
-            UP
-        },
-        _ => panic!("Can't calculate the direction")
+        Some(BELOW_AND_LEFT) => {
+            if cell.0 < from.0 {
+                LEFT
+            } else {
+                DOWN
+            }
+        }
+        Some(BELOW_AND_RIGHT) => {
+            if cell.0 < from.0 {
+                RIGHT
+            } else {
+                DOWN
+            }
+        }
+        Some(ABOVE_AND_RIGHT) => {
+            if cell.0 > from.0 {
+                RIGHT
+            } else {
+                UP
+            }
+        }
+        Some(ABOVE_AND_LEFT) => {
+            if cell.0 > from.0 {
+                LEFT
+            } else {
+                UP
+            }
+        }
+        _ => panic!("Can't calculate the direction"),
     }
 }
 
-fn follow_trace_to_damaged(grid: &Grid<char>, start_cell: Coord, from: Coord, expected_circuit_length: usize) -> Option<Coord> {
+fn follow_trace_to_damaged(
+    grid: &Grid<char>,
+    start_cell: Coord,
+    from: Coord,
+    expected_circuit_length: usize,
+) -> Option<Coord> {
     let mut trace_length = 0;
     let mut current = start_cell;
     let mut from = from;
 
-    while let Some(cell) = grid.get_i(current.0, current.1).ok() {
+    while let Ok(cell) = grid.get_i(current.0, current.1) {
         if cell == DAMAGED {
             return Some(current);
         }
@@ -291,21 +327,28 @@ fn deduce_connection_type(cell: Coord, to_1: Coord, to_2: Coord) -> Option<char>
     }
 }
 
-//We use a 'heuristic'...  This looks for short circuits when we have a single forced connection and 2 open possibilities
-//If one possibility would short circuit, then choose the other
-fn populate_cell_connection(grid: &mut Grid<char>, cell: Coord, expected_circuit_length: usize) {
-    let (incoming_connections, mut open_connections) = get_connections(grid, cell);
+//Look for any short circuits. We detect these by tracing a single known incoming connection and seeing which
+//damaged cell it ends up at. If this is one of the possible options, then it would be a short-circuit to connect through it so remove it as an option.
+//If we're left with just one remaining option, then we know we must go through that. Add a connection to the remaining lone option.
+fn avoid_short_circuits(grid: &mut Grid<char>, cell: Coord, expected_circuit_length: usize) {
+    let (incoming_connections, mut possible_connections) = get_connections(grid, cell);
 
-    if incoming_connections.len() == 1 && open_connections.len() > 1 {
+    if incoming_connections.len() == 1 && possible_connections.len() == 2 {
         //Follow the trace until we find a damaged node
-        if let Some(damaged) = follow_trace_to_damaged(grid, incoming_connections[0], cell, expected_circuit_length) {
-            open_connections.remove(&damaged);
+        if let Some(damaged) =
+            follow_trace_to_damaged(grid, incoming_connections[0], cell, expected_circuit_length)
+        {
+            possible_connections.remove(&damaged);
         }
-        //If we only have 1 remaining then use that forced direction
-        if open_connections.len() == 1 {
-            if let Some(connection_type) = deduce_connection_type(cell, *open_connections.iter().next().unwrap(), incoming_connections[0]) {
-                grid.set_i(cell.0, cell.1, connection_type).unwrap();
-            }
+        //If we only have 1 remaining then that has to be the direction we should connect to
+        if possible_connections.len() == 1
+            && let Some(connection_type) = deduce_connection_type(
+                cell,
+                *possible_connections.iter().next().unwrap(),
+                incoming_connections[0],
+            )
+        {
+            grid.set_i(cell.0, cell.1, connection_type).unwrap();
         }
     }
 }
@@ -325,7 +368,7 @@ fn part2(grid: &Grid<char>) -> usize {
         println!("Damaged: {}", damaged_cells.len());
 
         for cell in damaged_cells.iter() {
-            populate_cell_connection(&mut grid, *cell, expected_circuit_length);
+            avoid_short_circuits(&mut grid, *cell, expected_circuit_length);
         }
 
         grid = repair_grid(&grid);
