@@ -9,7 +9,6 @@ struct Context {
     length: Option<NumType>,
 }
 
-
 fn parse_line(context: &mut Context, line: String) -> Result<()> {
     if context.seed.is_none() {
         context.seed = Some(line["Seed: ".len()..].to_string());
@@ -22,7 +21,6 @@ fn parse_line(context: &mut Context, line: String) -> Result<()> {
 }
 
 fn char_in_seed(seed: &str, index: NumType) -> char {
-
     fn index_in_seed(seed: &str, index: NumType) -> (NumType, Option<char>) {
         //If index is within the initial seed, just grab the character
         if index < seed.len() as NumType {
@@ -57,14 +55,18 @@ fn char_in_seed(seed: &str, index: NumType) -> char {
     let mut current_index = index;
     loop {
         match index_in_seed(seed, current_index) {
-            (_, Some(char)) => { return char },
-            (next_index, _) => { current_index = next_index; }
+            (_, Some(char)) => return char,
+            (next_index, _) => {
+                current_index = next_index;
+            }
         }
     }
 }
 
 fn get_password(seed: &str, start: NumType, length: NumType) -> String {
-    (start - 1..start - 1 + length).map(|index| char_in_seed(seed, index)).collect()
+    (start - 1..start - 1 + length)
+        .map(|index| char_in_seed(seed, index))
+        .collect()
 }
 
 fn part1(context: &Context) -> String {
@@ -91,7 +93,8 @@ fn main() {
         Context::default(),
         parse_line,
         utils::first,
-    ).unwrap();
+    )
+    .unwrap();
 
     println!("{:?}", context);
     println!("Part 1: {}", part1(&context));
@@ -135,5 +138,4 @@ mod tests {
         assert_eq!(char_in_seed(&seed, 19), 'e');
         assert_eq!(char_in_seed(&seed, 20), 'c');
     }
-
 }
