@@ -1,4 +1,4 @@
-use std::{cmp::Reverse, collections::HashMap, fmt, hash::Hash, usize::MAX};
+use std::{cmp::Reverse, collections::HashMap, fmt, hash::Hash, time::Instant};
 
 use anyhow::Result;
 use itertools::Itertools;
@@ -106,14 +106,11 @@ const SURROUNDING_SQUARES: &[(isize, isize)] = &[
 fn get_possible_steps(grid: &Grid<char>, row: usize, col: usize) -> Vec<Coord> {
     let mut squares = Vec::new();
     for delta in SURROUNDING_SQUARES {
-        match grid.get_i(row as isize + delta.0, col as isize + delta.1) {
-            Ok(PATH | SHELTER) => {
-                squares.push(Coord::new(
-                    (row as isize + delta.0) as usize,
-                    (col as isize + delta.1) as usize,
-                ));
-            }
-            _ => {}
+        if let Ok(PATH | SHELTER) = grid.get_i(row as isize + delta.0, col as isize + delta.1) {
+            squares.push(Coord::new(
+                (row as isize + delta.0) as usize,
+                (col as isize + delta.1) as usize,
+            ));
         }
     }
     squares
@@ -136,20 +133,17 @@ fn convert_to_graph(grid: &Grid<char>) -> GraphType {
     //Add nodes
     for row in 0..grid.height() {
         for col in 0..grid.width() {
-            match grid.get(row, col) {
-                Ok(c @ (PATH | SHELTER)) => {
-                    let coord = Coord::new(row, col);
-                    graph.add_node(
-                        coord,
-                        NodeInfo {
-                            node_type: get_node_type(c),
-                        },
-                    );
-                    for square in get_possible_steps(grid, row, col) {
-                        edges.push((coord, square));
-                    }
+            if let Ok(c @ (PATH | SHELTER)) = grid.get(row, col) {
+                let coord = Coord::new(row, col);
+                graph.add_node(
+                    coord,
+                    NodeInfo {
+                        node_type: get_node_type(c),
+                    },
+                );
+                for square in get_possible_steps(grid, row, col) {
+                    edges.push((coord, square));
                 }
-                _ => {}
             }
         }
     }
@@ -168,8 +162,8 @@ struct VisitContext {
 
 fn calculate_with_dijkstra(
     graph: &GraphType,
-    robot_positions: &Vec<Coord>,
-    shelter_positions: &Vec<Coord>,
+    robot_positions: &[Coord],
+    shelter_positions: &[Coord],
 ) -> usize {
     let mut shelter_distances: Vec<usize> = Vec::new();
 
@@ -218,7 +212,11 @@ struct Coords {
 
 ///Return the new coord and true, if we can move there,
 /// otherwise return the old coord and false
-fn try_move(grid: &Grid<char>, coord: &Coord, (delta_row, delta_col): &(isize, isize)) -> (Coord, bool) {
+fn try_move(
+    grid: &Grid<char>,
+    coord: &Coord,
+    (delta_row, delta_col): &(isize, isize),
+) -> (Coord, bool) {
     let candidate = Coord {
         row: (coord.row as isize + delta_row) as usize,
         col: (coord.col as isize + delta_col) as usize,
@@ -239,7 +237,7 @@ fn get_next_coords(grid: &Grid<char>, coords: &Coords) -> Vec<Coords> {
                 let (new_coord, was_changed) = try_move(grid, old_coord, delta);
                 new_coords.push(new_coord);
                 (new_coords, changed || was_changed)
-            }
+            },
         );
         if was_changed {
             result.push(Coords { coords: new_coords });
@@ -267,11 +265,12 @@ fn dijkstra_multi(grid: &Grid<char>, start: Coords, end: Coords) -> usize {
                 return distance + 1;
             }
 
-            let (recorded_distance, exists) = if let Some(Reverse(recorded_distance)) = unvisited.get_priority(&next_location) {
-                (*recorded_distance, true)
-            } else {
-                (usize::MAX, false)
-            };
+            let (recorded_distance, exists) =
+                if let Some(Reverse(recorded_distance)) = unvisited.get_priority(&next_location) {
+                    (*recorded_distance, true)
+                } else {
+                    (usize::MAX, false)
+                };
             let distance_through_current = distance + 1;
             if distance_through_current < recorded_distance {
                 if exists {
@@ -286,33 +285,39 @@ fn dijkstra_multi(grid: &Grid<char>, start: Coords, end: Coords) -> usize {
     0
 }
 
-const MAX_ROBOTS: usize = 7;
+const MAX_ROBOTS: usize = 15;
 
 fn part2(grids: &[GridContext<Grid<char>>]) -> usize {
     let mut grid_distances: Vec<usize> = Vec::new();
 
-    let already_known: HashMap::<usize, usize> = vec![
-        (0, 26),
-        //(1, 1),
-        (2, 34),
-        (3, 73),
-        (4, 475),
-    ].into_iter().collect();
-
     for (index, gc) in grids.iter().enumerate() {
-        if let Some(distance) = already_known.get(&index) {
-            println!("Grid {} value is already known: {}", index, distance);
-            grid_distances.push(*distance);
-            continue;
-        }
-
         println!("Processing grid {}...", index);
+        let start = Instant::now();
         let distance = dijkstra_multi(
             &gc.grid,
-            Coords { coords: gc.robot_positions.iter().take(MAX_ROBOTS).cloned().collect_vec() },
-            Coords { coords: gc.shelter_positions.iter().take(MAX_ROBOTS).cloned().collect_vec() },
+            Coords {
+                coords: gc
+                    .robot_positions
+                    .iter()
+                    .take(MAX_ROBOTS)
+                    .cloned()
+                    .collect_vec(),
+            },
+            Coords {
+                coords: gc
+                    .shelter_positions
+                    .iter()
+                    .take(MAX_ROBOTS)
+                    .cloned()
+                    .collect_vec(),
+            },
         );
-        println!("Grid {} value: {}", index, distance);
+        println!(
+            "Grid {} value: {} (took {:.3?})",
+            index,
+            distance,
+            start.elapsed()
+        );
         grid_distances.push(distance);
     }
 
