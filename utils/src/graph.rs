@@ -148,7 +148,7 @@ impl<ID: Eq + Hash + Clone + Ord + Display, T: Clone, W: Num + Bounded + Copy + 
         self.add_edge_to_node(start.clone(), end.clone(), weight)?;
         self.edges.insert(
             Edge::new(start.clone(), end.clone()),
-            EdgeDetail::new(weight, true),
+            EdgeDetail::new(weight, false),
         );
 
         Ok(())
