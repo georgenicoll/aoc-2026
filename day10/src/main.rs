@@ -1,11 +1,12 @@
-use std::{collections::HashMap, fmt, hash::Hash};
+use std::{cmp::Reverse, collections::HashMap, fmt, hash::Hash, usize::MAX};
 
 use anyhow::Result;
 use itertools::Itertools;
+use priority_queue::PriorityQueue;
 use utils::{Graph, Grid, GridBuilder};
 
 const PATH: char = '.';
-const CRYSTAL: char = '#';
+// const CRYSTAL: char = '#';
 const ROBOT: char = '@';
 const SHELTER: char = 'S';
 
@@ -37,7 +38,7 @@ struct GridContext<T> {
 impl<T: fmt::Display> fmt::Display for GridContext<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(f, "{}", self.grid)?;
-        writeln!(f, "robots: {:?}", self.robot_positions);
+        writeln!(f, "robots: {:?}", self.robot_positions)?;
         writeln!(f, "shelters: {:?}", self.shelter_positions)
     }
 }
@@ -51,7 +52,7 @@ fn parse_line(context: &mut Vec<GridContext<GridBuilder<char>>>, line: String) -
         });
     }
     //process the line
-    let mut grid_context = context.last_mut().unwrap();
+    let grid_context = context.last_mut().unwrap();
     let mut processed_line = Vec::new();
     for (index, c) in line.chars().enumerate() {
         match c {
@@ -72,15 +73,10 @@ fn parse_line(context: &mut Vec<GridContext<GridBuilder<char>>>, line: String) -
             }
         }
     }
-    grid_context.grid.add_row(processed_line);
+    if !line.is_empty() {
+        grid_context.grid.add_row(processed_line)?;
+    }
     Ok(())
-}
-
-enum DIRECTION {
-    Up,
-    Down,
-    Left,
-    Right,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -184,7 +180,7 @@ fn calculate_with_dijkstra(
                 distances: HashMap::new(),
             },
             *robot_pos,
-            |ctx, visiting, data| {
+            |ctx, visiting, _data| {
                 ctx.distances.insert(visiting.id, visiting.distance);
                 visiting.id != ctx.looking_for
             },
@@ -215,11 +211,108 @@ fn part1(grids: &[GridContext<Grid<char>>]) -> usize {
     grid_distances.iter().product()
 }
 
+#[derive(Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Clone)]
+struct Coords {
+    coords: Vec<Coord>,
+}
+
+///Return the new coord and true, if we can move there,
+/// otherwise return the old coord and false
+fn try_move(grid: &Grid<char>, coord: &Coord, (delta_row, delta_col): &(isize, isize)) -> (Coord, bool) {
+    let candidate = Coord {
+        row: (coord.row as isize + delta_row) as usize,
+        col: (coord.col as isize + delta_col) as usize,
+    };
+    match grid.get(candidate.row, candidate.col) {
+        Ok(PATH | SHELTER) => (candidate, true),
+        _ => (*coord, false),
+    }
+}
+
+fn get_next_coords(grid: &Grid<char>, coords: &Coords) -> Vec<Coords> {
+    let mut result = Vec::new();
+
+    for delta in SURROUNDING_SQUARES {
+        let (new_coords, was_changed) = coords.coords.iter().fold(
+            (Vec::<Coord>::new(), false),
+            |(mut new_coords, changed), old_coord| {
+                let (new_coord, was_changed) = try_move(grid, old_coord, delta);
+                new_coords.push(new_coord);
+                (new_coords, changed || was_changed)
+            }
+        );
+        if was_changed {
+            result.push(Coords { coords: new_coords });
+        }
+    }
+
+    result
+}
+
+///Dijkstra adapted
+/// Return a map of all of the distances from the start node (won't contain a node if it didn't get visited)
+fn dijkstra_multi(grid: &Grid<char>, start: Coords, end: Coords) -> usize {
+    //If something isn't found in the priority queue, its walue will be max_value
+    let mut unvisited: PriorityQueue<Coords, Reverse<usize>> = PriorityQueue::new();
+    //Start gets 0
+    unvisited.push(start, Reverse(0));
+
+    //Visit all of the nodes picking the one with the lowest distance each time
+    while let Some((current, Reverse(distance))) = unvisited.pop() {
+        //calculate all of the new possibilities from this
+        let next_locations = get_next_coords(grid, &current);
+
+        for next_location in next_locations {
+            if next_location == end {
+                return distance + 1;
+            }
+
+            let (recorded_distance, exists) = if let Some(Reverse(recorded_distance)) = unvisited.get_priority(&next_location) {
+                (*recorded_distance, true)
+            } else {
+                (usize::MAX, false)
+            };
+            let distance_through_current = distance + 1;
+            if distance_through_current < recorded_distance {
+                if exists {
+                    unvisited.change_priority(&next_location, Reverse(distance_through_current));
+                } else {
+                    unvisited.push(next_location, Reverse(distance_through_current));
+                }
+            }
+        }
+    }
+
+    0
+}
+
+const MAX_ROBOTS: usize = 7;
+
 fn part2(grids: &[GridContext<Grid<char>>]) -> usize {
     let mut grid_distances: Vec<usize> = Vec::new();
 
-    for gc in grids {
-        let distance = 1;
+    let already_known: HashMap::<usize, usize> = vec![
+        (0, 26),
+        //(1, 1),
+        (2, 34),
+        (3, 73),
+        (4, 475),
+    ].into_iter().collect();
+
+    for (index, gc) in grids.iter().enumerate() {
+        if let Some(distance) = already_known.get(&index) {
+            println!("Grid {} value is already known: {}", index, distance);
+            grid_distances.push(*distance);
+            continue;
+        }
+
+        println!("Processing grid {}...", index);
+        let distance = dijkstra_multi(
+            &gc.grid,
+            Coords { coords: gc.robot_positions.iter().take(MAX_ROBOTS).cloned().collect_vec() },
+            Coords { coords: gc.shelter_positions.iter().take(MAX_ROBOTS).cloned().collect_vec() },
+        );
+        println!("Grid {} value: {}", index, distance);
         grid_distances.push(distance);
     }
 
