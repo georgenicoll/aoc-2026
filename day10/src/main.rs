@@ -1,4 +1,4 @@
-use std::{cmp::Reverse, collections::HashMap, fmt, hash::Hash, time::Instant};
+use std::{cmp::Reverse, collections::HashMap, fmt, hash::Hash, mem::swap, time::Instant};
 
 use anyhow::Result;
 use itertools::Itertools;
@@ -285,7 +285,151 @@ fn dijkstra_multi(grid: &Grid<char>, start: Coords, end: Coords) -> usize {
     0
 }
 
-const MAX_ROBOTS: usize = 15;
+#[derive(Clone, Copy)]
+enum Direction {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+impl Direction {
+    fn delta(&self) -> &(isize, isize) {
+        match self {
+            Direction::Up => &(-1,0),
+            Direction::Down => &(1,0),
+            Direction::Left => &(0,-1),
+            Direction::Right => &(0,1),
+        }
+    }
+
+    const ALL: [Direction; 4] = [Direction::Up, Direction::Down, Direction::Left, Direction::Right];
+}
+
+impl fmt::Display for Direction {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let c = match self {
+            Direction::Up => 'U',
+            Direction::Down => 'D',
+            Direction::Left => 'L',
+            Direction::Right => 'R',
+        };
+        write!(f, "{}", c)
+    }
+}
+
+struct Steps {
+    steps: Vec<Direction>,
+    total_height: isize,
+    total_width: isize,
+    sum_distance: usize,
+}
+
+fn is_useless(steps: &[Direction], direction: Direction) -> bool {
+    match (steps.last(), direction) {
+        (Some(Direction::Up), Direction::Down) => true,
+        (Some(Direction::Down), Direction::Up) => true,
+        (Some(Direction::Left), Direction::Right) => true,
+        (Some(Direction::Right), Direction::Left) => true,
+        _ => false,
+    }
+}
+
+fn check_steps(gc: &GridContext<Grid<char>>, steps: &[Direction]) -> usize {
+    let mut sum_distance: usize = 0;
+    for (robot_start, shelter_pos) in gc.robot_positions.iter().zip(&gc.shelter_positions) {
+        let mut pos = *robot_start;
+        for step in steps {
+            (pos, _) = try_move(&gc.grid, &pos, step.delta())
+        }
+        //shelter is always at the bottom right so don't worry about isize shenannigans
+        sum_distance += (shelter_pos.row - pos.row) + (shelter_pos.col - pos.col);
+    }
+    sum_distance
+}
+
+const MAX_ITERATIONS: usize = 30;
+const MAX_STEPS: usize = 200000;
+
+fn steps_from_str(s: &str) -> Vec<Direction> {
+    s.chars().map(|c| match c {
+        'U' => Direction::Up,
+        'D' => Direction::Down,
+        'L' => Direction::Left,
+        'R' => Direction::Right,
+        _ => panic!("unrecognides: {}", c),
+    }).collect_vec()
+}
+
+///Search over the moves checking each against the paths, each time
+fn search_over_moves(gc: &GridContext<Grid<char>>) -> usize {
+    //first calculate the 'bounds'
+    let max_height = (gc.grid.height() - 2) as isize; //barrier at top and bottom
+    let max_width = ((gc.grid.width() - (gc.robot_positions.len() + 1)) / gc.robot_positions.len()) as isize;
+
+    //prime with an empty steps
+    let mut this_steps: Vec<Steps> = Vec::from([ Steps {
+        steps: Vec::new(),
+        total_height: 0,
+        total_width: 0,
+        sum_distance: 0,
+    } ]);
+    let mut next_steps: Vec<Steps> = Vec::new();
+
+    let should_work = check_steps(gc, &steps_from_str("RRRRDLLLLDDDDRRUURRDD"));
+    assert_eq!(0, should_work);
+
+    for i in 0..MAX_ITERATIONS {
+        for steps in this_steps.drain(..) {
+            //Generate next steps from this one
+            for direction in Direction::ALL {
+                //discard useless directions
+                if is_useless(&steps.steps, direction) {
+                    continue;
+                }
+
+                let delta = direction.delta();
+                let next_height = steps.total_height + delta.0;
+                let next_width = steps.total_width + delta.1;
+
+                //If this would take us out of bounds, we're not interested in this one
+                if next_height < 0
+                    || next_height >= max_height
+                    || next_width < 0
+                    || next_width >= max_width {
+                    continue;
+                }
+
+                let mut new_steps = Vec::with_capacity(steps.steps.len() + 1);
+                new_steps.extend_from_slice(&steps.steps);
+                new_steps.push(direction);
+
+                let sum_distance = check_steps(gc, &new_steps);
+
+                if sum_distance == 0 {
+                    return i + 1;
+                }
+
+                next_steps.push(Steps {
+                    steps: new_steps,
+                    total_height: next_height,
+                    total_width: next_width,
+                    sum_distance,
+                });
+            }
+        }
+
+        //only keep a maximum number of next steps...
+        next_steps.sort_by(|a, b| a.sum_distance.cmp(&b.sum_distance));
+        next_steps.truncate(MAX_STEPS);
+
+        swap(&mut this_steps, &mut next_steps);
+    }
+
+    0
+}
+
+const MAX_ROBOTS_FOR_DIJKSTRA: usize = 15;
 
 fn part2(grids: &[GridContext<Grid<char>>]) -> usize {
     let mut grid_distances: Vec<usize> = Vec::new();
@@ -293,25 +437,15 @@ fn part2(grids: &[GridContext<Grid<char>>]) -> usize {
     for (index, gc) in grids.iter().enumerate() {
         println!("Processing grid {}...", index);
         let start = Instant::now();
-        let distance = dijkstra_multi(
-            &gc.grid,
-            Coords {
-                coords: gc
-                    .robot_positions
-                    .iter()
-                    .take(MAX_ROBOTS)
-                    .cloned()
-                    .collect_vec(),
-            },
-            Coords {
-                coords: gc
-                    .shelter_positions
-                    .iter()
-                    .take(MAX_ROBOTS)
-                    .cloned()
-                    .collect_vec(),
-            },
-        );
+        let distance = if gc.robot_positions.len() > MAX_ROBOTS_FOR_DIJKSTRA {
+            search_over_moves(gc)
+        } else {
+            dijkstra_multi(
+                &gc.grid,
+                Coords { coords: gc.robot_positions.clone() },
+                Coords { coords: gc.shelter_positions.clone() },
+            )
+        };
         println!(
             "Grid {} value: {} (took {:.3?})",
             index,
@@ -326,8 +460,8 @@ fn part2(grids: &[GridContext<Grid<char>>]) -> usize {
 
 fn main() {
     let grids = utils::parse_lines(
-        //"test-input.txt",
-        "input.txt",
+        "test-input.txt",
+        //"input.txt",
         Vec::<GridContext<GridBuilder<char>>>::new(),
         parse_line,
         utils::first,
