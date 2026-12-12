@@ -1,5 +1,6 @@
 use anyhow::{Result, anyhow};
-use std::fmt;
+use priority_queue::PriorityQueue;
+use std::{cmp::Reverse, collections::HashMap, fmt};
 
 #[derive(Debug, Default)]
 pub struct GridBuilder<T> {
@@ -175,6 +176,11 @@ impl<T: Clone> Grid<T> {
         self.set_i(row, col, value)
     }
 
+    pub fn row(&self, row: usize) -> &[T] {
+        let row_start = row * self.width;
+        &self.data[row_start..row_start+self.width]
+    }
+
     pub fn empty_copy(&self, empty_value: &T) -> Self {
         let mut new_data = Vec::new();
         new_data.resize(self.data.len(), empty_value.clone());
@@ -200,6 +206,92 @@ impl<T: fmt::Display> fmt::Display for Grid<T> {
         Ok(())
     }
 }
+
+const SURROUNDING_SQUARES: &[(isize, isize)] = &[
+    (-1, 0), //UP
+    (1, 0),  //DOWN
+    (0, -1), //LEFT
+    (0, 1),  //RIGHT
+];
+
+type AllowedFunc<T> = fn (&T) -> bool;
+
+///Return the new coord and true, if we can move there,
+/// otherwise return the old coord and false
+fn try_move<T: Clone>(
+    grid: &Grid<T>,
+    allowed_func: AllowedFunc<T>,
+    (row, col): &(usize, usize),
+    (delta_row, delta_col): &(isize, isize),
+) -> Option<(usize, usize)> {
+    let candidate = (
+        *row as isize + delta_row,
+        *col as isize + delta_col,
+    );
+    match grid.get_i(candidate.0, candidate.1) {
+        Ok(something) if allowed_func(&something) => Some((candidate.0 as usize, candidate.1 as usize)),
+        _ => None,
+    }
+}
+
+fn get_next_coords<T: Clone>(grid: &Grid<T>, allowed_func: AllowedFunc<T>, row_col: &(usize, usize)) -> Vec<(usize, usize)> {
+    let mut result = Vec::new();
+
+    for delta in SURROUNDING_SQUARES {
+        if let Some((new_row, new_col)) = try_move(grid, allowed_func, row_col, delta) {
+            result.push((new_row, new_col));
+        }
+    }
+
+    result
+}
+
+///Dijkstra adapted
+/// Return a map of all of the distances from the start node (won't contain a node if it didn't get visited)
+pub fn dijkstra<T: Clone>(
+    grid: &Grid<T>,
+    allowed_func: AllowedFunc<T>,
+    (start_row, start_col): (usize, usize),
+) -> HashMap<(usize, usize), usize> {
+    let mut distances = HashMap::new();
+    distances.insert((start_row, start_col), 0);
+    //If something isn't found in the priority queue, its walue will be max_value
+    let mut unvisited: PriorityQueue<(usize, usize), Reverse<usize>> = PriorityQueue::new();
+    //populate unvisited
+    for row in 0..grid.height() {
+        for col in 0..grid.width() {
+            if let Ok(thing) = grid.get(row, col) && allowed_func(&thing) {
+                unvisited.push((row, col), Reverse(usize::MAX));
+            }
+        }
+    }
+    //Start gets 0
+    unvisited.change_priority(&(start_row, start_col), Reverse(0));
+
+    //Visit all of the nodes picking the one with the lowest distance each time
+    while let Some((current, Reverse(distance))) = unvisited.pop() {
+        if distance == usize::MAX {
+            //unreachable - we can stop, we've added all of the nodes we can reach
+            break;
+        }
+        //calculate all of the new possibilities from this
+        let next_locations = get_next_coords(grid, allowed_func, &current);
+
+        for next_location in next_locations {
+            //If we haven't yet visited this one and it's distance to get here is less than what we already have then update to this distance
+            if let Some(Reverse(recorded_distance)) = unvisited.get_priority(&next_location) {
+                let distance_through_current = distance + 1;
+                if distance_through_current < *recorded_distance {
+                    unvisited.change_priority(&next_location, Reverse(distance_through_current));
+                    distances.insert(next_location, distance_through_current);
+                }
+            }
+        }
+    }
+
+    distances
+}
+
 
 #[cfg(test)]
 mod tests {
