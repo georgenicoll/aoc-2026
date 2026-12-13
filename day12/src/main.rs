@@ -28,7 +28,7 @@ static ROOM_REGEX: LazyLock<Regex> =
 fn parse_line(context: &mut Vec<Room<Option<GridBuilder<char>>>>, line: String) -> Result<()> {
     if let Some(cap) = ROOM_REGEX.captures(&line) {
         context.push(Room {
-            name: cap["name"].chars().nth(0).unwrap(),
+            name: cap["name"].chars().next().unwrap(),
             recursive: None,
             mundane: None,
         });
@@ -130,7 +130,7 @@ where
     let mut graph = GraphType::new();
 
     //Add nodes matching the filter
-    create_nodes(&grid, &mut graph, node_filter);
+    create_nodes(grid, &mut graph, node_filter);
     //Add all edges - bottom is just the top of the next row and right is just the left of the next column
     //(except at the bottom row and far right column)
     for row in 0..grid.height() {
@@ -180,7 +180,7 @@ where
         }
     }
 
-    //Now calculate the lengths.
+    //Now calculate the lengths - we are making the assumption that doors are always in the centre of the side (which gives the right answer)
     let top = RowColAndSide(0, grid.width() / 2, Side::Top);
     let left = RowColAndSide(grid.height() / 2, 0, Side::Left);
     let right = RowColAndSide(grid.height() / 2, grid.width() - 1, Side::Right);
@@ -292,10 +292,12 @@ fn calculate_paths(rooms: &Rooms, room_name: char, level: usize, cache: &mut Cac
     edges
 }
 
+const NUMBER_OF_EXPANSIONS: usize = 8;
+
 fn part1(rooms: &Rooms) -> usize {
     let mut cache = Cache::new();
 
-    let edges = calculate_paths(rooms, 'T', 9, &mut cache);
+    let edges = calculate_paths(rooms, 'T', NUMBER_OF_EXPANSIONS + 1, &mut cache);
 
     *edges.get(&(Side::Left, Side::Right)).unwrap() - 1 //start just inside the grid
 }
