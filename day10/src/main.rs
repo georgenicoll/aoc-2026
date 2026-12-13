@@ -228,11 +228,11 @@ fn try_move(
 }
 
 fn get_next_coords(grid: &Grid<char>, coords: &Coords) -> Vec<Coords> {
-    let mut result = Vec::new();
+    let mut result = Vec::with_capacity(SURROUNDING_SQUARES.len());
 
     for delta in SURROUNDING_SQUARES {
         let (new_coords, was_changed) = coords.coords.iter().fold(
-            (Vec::<Coord>::new(), false),
+            (Vec::<Coord>::with_capacity(coords.coords.len()), false),
             |(mut new_coords, changed), old_coord| {
                 let (new_coord, was_changed) = try_move(grid, old_coord, delta);
                 new_coords.push(new_coord);
