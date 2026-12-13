@@ -31,3 +31,6 @@ input*.txt
 # Avoid checking in debug outputs
 output*.txt
 out.txt
+
+# Avoid checking in any profiling files
+profile.json.*
